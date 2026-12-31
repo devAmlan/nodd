@@ -11,7 +11,7 @@ export function PanelSection({ title, action, children }: PanelSectionProps) {
   return (
     <section aria-label={title} className="border-b border-line px-4 py-3 last:border-b-0">
       <div className="flex h-8 items-center justify-between">
-        <h2 className="text-sm font-medium">{title}</h2>
+        <h2 className="text-ui font-medium">{title}</h2>
         {action && <IconButton {...action} />}
       </div>
       <div className="flex flex-col gap-1.5 empty:hidden">{children}</div>

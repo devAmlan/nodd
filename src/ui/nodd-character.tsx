@@ -1,7 +1,9 @@
+type NoddCharacterProps = { isBusy: boolean; className?: string }
+
 /** The logo's "n" on its feet. It nods once to say hello, and keeps nodding while it works. */
-export function NoddCharacter({ isBusy }: { isBusy: boolean }) {
+export function NoddCharacter({ isBusy, className = 'size-24' }: NoddCharacterProps) {
   return (
-    <svg viewBox="0 0 112 112" className="size-24" aria-hidden="true">
+    <svg viewBox="0 0 112 112" className={className} aria-hidden="true">
       <ellipse cx="56" cy="103" rx="42" ry="4" className="fill-ink/10" />
       <g key={String(isBusy)} className={isBusy ? 'nodding nodding-on' : 'nodding'}>
         <path

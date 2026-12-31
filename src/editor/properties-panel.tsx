@@ -15,7 +15,7 @@ export function PropertiesPanel() {
   // A new text is not in the design until it has something in it, so it cannot be changed yet.
   if (!first || typing?.isNew) {
     return (
-      <p className="p-5 text-sm text-muted">
+      <p className="p-5 text-ui text-muted">
         {typing ? 'Type your text, then press Escape.' : 'Select a layer to change how it looks.'}
       </p>
     )
@@ -24,7 +24,7 @@ export function PropertiesPanel() {
     // Fields start fresh for each selection, so a half-typed value never moves to another layer.
     // Labels cannot be highlighted, or Backspace would seem to edit them but delete the layer.
     <div key={nodes.map(({ id }) => id).join()} className="select-none">
-      <div className="flex px-2 pt-3 text-sm font-medium">
+      <div className="flex px-2 pt-3 text-ui font-medium">
         {others.length > 0 ? (
           <p className="px-2 py-1">{nodes.length} layers</p>
         ) : first.type === 'text' ? (

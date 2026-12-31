@@ -80,10 +80,25 @@ export async function createDesign(
 
 /** Images never change after an import, so they are not written again. */
 export async function saveDesign(id: string, name: string, nodes: DesignNode[]): Promise<void> {
+  // It may have been deleted in another tab. Saving would bring it back without its images.
+  if ((await read('summaries', (store) => store.getKey(id))) === undefined) {
+    throw new Error('This design has been deleted.')
+  }
   await write([
     ['summaries', { id, name, updatedAt: Date.now() }],
     ['contents', { id, nodes }],
   ])
+}
+
+/** Deletes a design and its images for good. */
+export async function deleteDesign(id: string): Promise<void> {
+  const database = await openDatabase()
+  await new Promise<void>((resolve, reject) => {
+    const transaction = database.transaction(STORES, 'readwrite')
+    transaction.oncomplete = () => resolve()
+    transaction.onabort = () => reject(transaction.error)
+    for (const name of STORES) transaction.objectStore(name).delete(id)
+  })
 }
 
 /** Returns null if this browser has no such design. */

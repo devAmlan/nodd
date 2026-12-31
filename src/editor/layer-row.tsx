@@ -34,7 +34,8 @@ const DROP_LOOKS = {
 
 export function LayerRow(props: LayerRowProps) {
   const { node, depth, isOpen, isSelected, isRenaming, dropZone, isTabStop, children } = props
-  const hasChildren = useChildren(node.id).length > 0
+  const childCount = useChildren(node.id).length
+  const hasChildren = childCount > 0
 
   function handleDragOver(event: DragEvent<HTMLElement>) {
     const box = event.currentTarget.getBoundingClientRect()
@@ -59,8 +60,8 @@ export function LayerRow(props: LayerRowProps) {
         onKeyDown={isRenaming ? undefined : props.onKeyDown}
         onDragStart={props.onDragStart}
         onDragOver={handleDragOver}
-        className={`relative flex h-8 cursor-default items-center gap-1.5 rounded-lg pr-2 text-sm -outline-offset-2 hover:bg-chrome-deep/50 aria-selected:bg-chrome-deep ${dropZone ? DROP_LOOKS[dropZone] : ''}`}
-        style={{ paddingLeft: 4 + depth * 14 }}
+        className={`relative flex h-7.5 cursor-default items-center gap-2 rounded-full pr-2 text-ui -outline-offset-2 hover:bg-ink/5 aria-selected:bg-ink/10 ${dropZone ? DROP_LOOKS[dropZone] : ''}`}
+        style={{ paddingLeft: 6 + depth * 14 }}
       >
         {hasChildren ? (
           <button
@@ -87,11 +88,16 @@ export function LayerRow(props: LayerRowProps) {
             autoFocus
             onChange={props.onRename}
             onClose={props.onRenameEnd}
-            className="flex-1"
+            className="h-6 flex-1 rounded-md bg-sheet px-1.5"
           />
         ) : (
           <span className="truncate" title={node.name}>
             {node.name}
+          </span>
+        )}
+        {hasChildren && !isOpen && !isRenaming && (
+          <span className="ml-auto shrink-0 rounded-full bg-ink/6 px-1.5 text-xs text-muted tabular-nums">
+            {childCount}
           </span>
         )}
       </div>
@@ -100,7 +106,7 @@ export function LayerRow(props: LayerRowProps) {
   )
 }
 
-function iconOf(node: DesignNode): IconName {
+export function iconOf(node: DesignNode): IconName {
   if (node.type !== 'frame') return node.type
   return node.layout?.direction ?? 'frame'
 }

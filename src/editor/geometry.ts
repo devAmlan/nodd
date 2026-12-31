@@ -1,4 +1,5 @@
 import type { RefObject } from 'react'
+import type { Measured } from '../agent/measured'
 import type { EditorStore } from './editor-store'
 
 export type Point = { x: number; y: number }
@@ -43,6 +44,29 @@ export function createGeometry(store: EditorStore, canvas: RefObject<HTMLDivElem
         width: tidy(box.width / scale),
         height: tidy(box.height / scale),
       }
+    },
+
+    /** Every node at once, which is much quicker than asking for them one by one. */
+    measureAll(): Measured {
+      const world = canvas.current?.querySelector('[data-world]')
+      if (!world) return new Map()
+      const origin = world.getBoundingClientRect()
+      const scale = new DOMMatrixReadOnly(getComputedStyle(world).transform).a
+      return new Map(
+        [...world.querySelectorAll<HTMLElement>('[data-node-id]')].map((element) => {
+          const box = element.getBoundingClientRect()
+          const rect = {
+            x: tidy((box.left - origin.left) / scale),
+            y: tidy((box.top - origin.top) / scale),
+            width: tidy(box.width / scale),
+            height: tidy(box.height / scale),
+          }
+          const isTextCut =
+            element.scrollHeight > element.clientHeight + 2 ||
+            element.scrollWidth > element.clientWidth + 2
+          return [element.dataset.nodeId ?? '', { rect, isTextCut }]
+        }),
+      )
     },
 
     /** The IDs of the nodes under a point on the page, front to back. */

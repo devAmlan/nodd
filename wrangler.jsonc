@@ -1,0 +1,8 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "nodd",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-15",
+  "send_metrics": false,
+  "dev": { "port": 8787 }
+}

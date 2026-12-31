@@ -31,7 +31,7 @@ export function FillSection() {
       }}
     >
       {count === null ? (
-        <p className="text-sm text-muted">These layers have different fills.</p>
+        <p className="text-ui text-muted">These layers have different fills.</p>
       ) : (
         // The last fill is painted on top, so it is listed first.
         Array.from({ length: count }, (_, index) => count - 1 - index).map((index) => {
@@ -51,7 +51,7 @@ export function FillSection() {
                   }
                 />
               ) : (
-                <span className="flex-1 text-sm">{type ? FILL_NAMES[type] : 'Mixed'}</span>
+                <span className="flex-1 text-ui">{type ? FILL_NAMES[type] : 'Mixed'}</span>
               )}
               <IconButton
                 icon="minus"

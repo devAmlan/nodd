@@ -1,8 +1,8 @@
-import { useId } from 'react'
+import { useId, type ReactNode } from 'react'
 
 type SegmentedProps<T extends string> = {
   label: string
-  options: { value: T; label: string }[]
+  options: { value: T; label: ReactNode }[]
   value: T
   onChange: (value: T) => void
 }
@@ -17,7 +17,7 @@ export function Segmented<T extends string>(props: SegmentedProps<T>) {
       {options.map((option) => (
         <label
           key={option.value}
-          className="relative flex h-7 cursor-pointer items-center rounded-full px-3 text-sm font-medium text-muted tabular-nums transition-colors duration-150 hover:text-ink has-checked:bg-sheet has-checked:text-ink has-checked:shadow-pill has-focus-visible:outline-2 has-focus-visible:outline-nod-ink"
+          className="relative flex h-7 cursor-pointer items-center gap-1.5 rounded-full px-3 text-ui font-medium text-muted tabular-nums transition-colors duration-150 hover:text-ink has-checked:bg-sheet has-checked:text-ink has-checked:shadow-pill has-focus-visible:outline-2 has-focus-visible:outline-nod-ink"
         >
           <input
             type="radio"

@@ -142,7 +142,7 @@ export function ShadowSection() {
       }}
     >
       {count === null ? (
-        <p className="text-sm text-muted">These layers have different shadows.</p>
+        <p className="text-ui text-muted">These layers have different shadows.</p>
       ) : (
         Array.from({ length: count }, (_, index) => (
           <div key={index} role="group" aria-label={`Shadow ${index + 1}`} className="grid gap-1.5">

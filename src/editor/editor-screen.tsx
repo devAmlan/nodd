@@ -1,4 +1,6 @@
+import { Link } from '@tanstack/react-router'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import logoUrl from '../../assets/logo-light.svg'
 import { DesignSourceContext, useChildren } from '../canvas/design-source'
 import { loadFonts } from '../canvas/load-fonts'
 import { useImageUrls } from '../canvas/use-image-urls'
@@ -11,8 +13,7 @@ import { EditorHeader } from './editor-header'
 import { createEditorStore } from './editor-store'
 import { createGeometry } from './geometry'
 import { LayerPanel } from './layer-panel'
-import { PropertiesPanel } from './properties-panel'
-import { ReviewPanel } from './review-panel'
+import { SidePanel } from './side-panel'
 import { Toolbar } from './toolbar'
 import { useAutosave } from './use-autosave'
 import { useShortcuts } from './use-shortcuts'
@@ -40,7 +41,7 @@ export function EditorScreen({ design }: { design: StoredDesign }) {
         <p className="grid h-dvh place-items-center p-8 text-center text-balance md:hidden">
           Editing needs a wider screen. Open this design on a computer.
         </p>
-        <div className="hidden h-dvh flex-col md:flex">
+        <div className="workspace-tint hidden h-dvh md:flex">
           <EditorLayout editor={editor} design={design} />
         </div>
       </DesignSourceContext>
@@ -51,7 +52,6 @@ export function EditorScreen({ design }: { design: StoredDesign }) {
 function EditorLayout({ editor, design }: { editor: Editor; design: StoredDesign }) {
   const [name, setName] = useState(design.name)
   const { status, retry } = useAutosave(design.id, name, editor.store)
-  const review = useEditorState('review')
   const isEmpty = useChildren(null).length === 0
   useShortcuts()
   useDesignFonts()
@@ -59,31 +59,38 @@ function EditorLayout({ editor, design }: { editor: Editor; design: StoredDesign
 
   return (
     <>
-      <EditorHeader name={name} status={status} onRename={setName} onRetry={() => void retry()} />
-      <div className="flex min-h-0 flex-1 gap-2 px-2.5 pb-2.5">
-        <aside aria-label="Layers" className="w-56 shrink-0 overflow-y-auto p-1 lg:w-60">
-          {isEmpty ? (
-            <p className="px-2 py-1 text-sm text-muted">Layers you add show up here.</p>
-          ) : (
-            <LayerPanel />
-          )}
-        </aside>
-        <main className="relative min-w-0 flex-1 overflow-hidden rounded-sheet bg-canvas">
-          <Canvas />
-          {isEmpty && (
-            <p className="pointer-events-none absolute inset-0 grid place-items-center p-8 text-center text-muted">
-              Choose the frame tool below, then drag here to draw one.
-            </p>
-          )}
-          {review?.view !== 'after' && <Toolbar />}
-        </main>
-        <aside
-          aria-label={review ? 'Review and properties' : 'Properties'}
-          className="w-64 shrink-0 overflow-y-auto rounded-sheet bg-sheet lg:w-72"
-        >
-          {review && <ReviewPanel review={review} />}
-          {review?.view !== 'after' && <PropertiesPanel />}
-        </aside>
+      <aside aria-label="Layers" className="flex w-52 shrink-0 flex-col lg:w-60">
+        <div className="flex h-16 shrink-0 items-center px-5">
+          <Link to="/" className="rounded-lg" aria-label="Nodd, all designs">
+            <img src={logoUrl} alt="" className="h-6" />
+          </Link>
+        </div>
+        {isEmpty ? (
+          <p className="px-5 text-ui text-muted">Layers you add show up here.</p>
+        ) : (
+          <LayerPanel />
+        )}
+      </aside>
+      <div className="my-2 mr-2 flex min-w-0 flex-1 overflow-hidden rounded-workspace bg-sheet ring ring-ink/8">
+        <div className="flex min-w-0 flex-1 flex-col">
+          <EditorHeader
+            name={name}
+            status={status}
+            onRename={setName}
+            onRetry={() => void retry()}
+          />
+          <main className="relative min-h-0 flex-1 overflow-hidden bg-canvas">
+            <Canvas />
+            {isEmpty && (
+              <p className="pointer-events-none absolute inset-0 m-auto grid max-w-xs place-items-center p-6 text-center text-sm text-balance text-muted">
+                Choose the frame tool below and drag here to draw one, or ask for a design in the
+                chat.
+              </p>
+            )}
+            <Toolbar />
+          </main>
+        </div>
+        <SidePanel />
       </div>
     </>
   )

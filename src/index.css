@@ -12,7 +12,7 @@
   --color-chrome: #eceeec;
   --color-chrome-deep: #dde1dd;
   --color-sheet: #ffffff;
-  --color-canvas: #f7f8f7;
+  --color-canvas: #f3f5f3;
   --color-line: #dfe3df;
   --color-ink: #18201b;
   --color-muted: #59625c;
@@ -22,7 +22,11 @@
   --color-alert-soft: #fdecea;
   --color-alert-ink: #9b1c12;
 
+  --text-ui: 0.8125rem;
+  --text-ui--line-height: 1.25rem;
+
   --radius-sheet: 1.75rem;
+  --radius-workspace: 1.25rem;
 
   --shadow-pill: 0 1px 2px rgb(24 32 27 / 0.12);
   --shadow-design: 0 1px 3px rgb(24 32 27 / 0.12), 0 12px 32px -12px rgb(24 32 27 / 0.2);
@@ -74,6 +78,11 @@
       scrollbar-color: rgb(24 32 27 / 0.3) transparent;
     }
   }
+}
+
+/* The editor's surroundings: one green, a little deeper towards the bottom. */
+@utility workspace-tint {
+  background: linear-gradient(170deg, #e8f0eb 20%, #cbe9d8);
 }
 
 /* The pivot is at the feet, so the whole letter dips forward and comes back. */

@@ -7,15 +7,23 @@
     "node": ">=22.12.0"
   },
   "scripts": {
-    "dev": "vite",
+    "dev": "pnpm run \"/^dev:/\"",
+    "dev:app": "vite",
+    "dev:api": "wrangler dev",
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.129",
+    "@ai-sdk/google": "^4.0.150",
+    "@ai-sdk/openai": "^4.0.145",
+    "@openrouter/ai-sdk-provider": "^3.1.0",
     "@tanstack/react-router": "^1.172.1",
+    "ai": "^7.1.23",
     "fflate": "^0.8.4",
     "fzstd": "^0.1.1",
+    "hono": "^5.0.7",
     "kiwi-schema": "^0.5.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -28,6 +36,7 @@
     "@vitejs/plugin-react": "^6.4.0",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.1.2",
-    "vite": "^8.4.6"
+    "vite": "^8.4.6",
+    "wrangler": "^4.177.0"
   }
 }

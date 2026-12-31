@@ -2,7 +2,10 @@ import { useMemo } from 'react'
 import { frameOf } from '../design/design-document'
 import { isTurned } from '../design/operations'
 import { layersOf } from '../design/proposal'
-import { useEditorState, useNodeRects } from './editor-context'
+import { useChildren } from '../canvas/design-source'
+import { Icon, type IconName } from '../ui/icon'
+import { focusComposer } from './composer'
+import { useEditor, useEditorState, useNodeRects } from './editor-context'
 import type { Viewport } from './editor-store'
 import { surround, type Rect } from './geometry'
 import { HANDLES, handleName, type Guide, type Handle } from './use-canvas-gestures'
@@ -23,6 +26,7 @@ export function SelectionOverlay({ guide, hoveredId }: SelectionOverlayProps) {
     ),
   )
   const review = useEditorState('review')
+  const isLocked = useEditorState('aiDraft') !== null || review?.view === 'after'
   const suggested = useNodeRects(
     useMemo(
       () =>
@@ -41,12 +45,13 @@ export function SelectionOverlay({ guide, hoveredId }: SelectionOverlayProps) {
     others.length === 0 &&
     !typing &&
     guide === null &&
-    review?.view !== 'after' &&
+    !isLocked &&
     !isTurned(document, only) &&
     !frameOf(document, only)?.mask
 
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden">
+      <FrameTitles selection={selection} viewport={viewport} />
       {suggested.map(({ id, rect }, index) => (
         // Two changes can touch the same layer.
         <Outline
@@ -63,7 +68,7 @@ export function SelectionOverlay({ guide, hoveredId }: SelectionOverlayProps) {
         <Outline key={id} rect={rect} viewport={viewport} className="outline-1 outline-nod-ink" />
       ))}
       {box && canResize && <Handles rect={toScreen(box, viewport)} />}
-      {box && !typing && guide === null && <SizeLabel box={box} viewport={viewport} />}
+      {box && !typing && guide === null && <SizeLabel box={box} viewport={viewport} hasActions={!isLocked} />}
       {guide?.type === 'marquee' && (
         <Outline
           rect={guide.rect}
@@ -178,14 +183,72 @@ function edgePosition({ x, y }: Handle, rect: Rect) {
       }
 }
 
-function SizeLabel({ box, viewport }: { box: Rect; viewport: Viewport }) {
+type SizeLabelProps = { box: Rect; viewport: Viewport; hasActions: boolean }
+
+function SizeLabel({ box, viewport, hasActions }: SizeLabelProps) {
+  const { store } = useEditor()
   const { x, y, width, height } = toScreen(box, viewport)
   return (
     <div
-      className="absolute -translate-x-1/2 rounded-full bg-nod-ink px-2 text-xs leading-5 whitespace-nowrap text-sheet tabular-nums"
+      className="absolute flex h-7 -translate-x-1/2 items-center gap-0.5 rounded-full bg-nod-ink px-1 text-xs whitespace-nowrap text-sheet tabular-nums"
       style={{ left: x + width / 2, top: y + height + 8 }}
     >
-      {Math.round(box.width)} × {Math.round(box.height)}
+      <span className="px-1.5">
+        {Math.round(box.width)} × {Math.round(box.height)}
+      </span>
+      {hasActions && (
+        <>
+          <LabelButton icon="chat" label="Ask AI about this" onClick={() => focusComposer(store)} />
+          <LabelButton
+            icon="sliders"
+            label="Change how it looks"
+            onClick={() => store.setSidePanel('design')}
+          />
+        </>
+      )}
     </div>
   )
+}
+
+type LabelButtonProps = { icon: IconName; label: string; onClick: () => void }
+
+function LabelButton({ icon, label, onClick }: LabelButtonProps) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      // The canvas would otherwise take this as a click on whatever is underneath.
+      onPointerDown={(event) => event.stopPropagation()}
+      onDoubleClick={(event) => event.stopPropagation()}
+      onClick={onClick}
+      className="pointer-events-auto grid size-6 cursor-pointer place-items-center rounded-full hover:bg-sheet/20 focus-visible:outline-sheet focus-visible:-outline-offset-2"
+    >
+      <Icon name={icon} className="size-3.5" />
+    </button>
+  )
+}
+
+type FrameTitlesProps = { selection: readonly string[]; viewport: Viewport }
+
+/** The name of each screen above it, which also selects and drags the whole screen. */
+function FrameTitles({ selection, viewport }: FrameTitlesProps) {
+  const roots = useChildren(null)
+  const names = new Map(roots.map(({ id, type, name }) => [id, type === 'frame' ? name : null]))
+  const rects = useNodeRects(useMemo(() => roots.map(({ id }) => id), [roots]))
+  return rects.map(({ id, rect }) => {
+    const name = names.get(id)
+    const { x, y, width } = toScreen(rect, viewport)
+    if (!name || width < 32) return null
+    return (
+      <div
+        key={id}
+        data-title-of={id}
+        className={`pointer-events-auto absolute truncate pb-1 text-xs leading-5 ${selection.includes(id) ? 'text-nod-ink' : 'text-muted hover:text-ink'}`}
+        style={{ left: x, top: y - 24, maxWidth: width }}
+      >
+        {name}
+      </div>
+    )
+  })
 }

@@ -115,9 +115,13 @@ export function useCanvasGestures() {
   }
 
   function pressOn(event: PointerEvent, start: Start): Gesture {
-    const { document, selection } = store.getState()
     const isAdding = event.shiftKey
-    const [hitId] = geometry.idsAt(event.clientX, event.clientY)
+    const titleOf = event.target instanceof Element && event.target.closest<HTMLElement>('[data-title-of]')
+    const titleId = titleOf ? titleOf.dataset.titleOf : undefined
+    // A title stands for its whole screen, so that can be dragged by it straight away.
+    if (titleId && !isAdding) store.select([titleId])
+    const { document, selection } = store.getState()
+    const [hitId] = titleId ? [titleId] : geometry.idsAt(event.clientX, event.clientY)
     const isDirect = event.ctrlKey || event.metaKey
     const picked =
       hitId === undefined
@@ -282,9 +286,10 @@ export function useCanvasGestures() {
   }
 
   function updateHover(event: PointerEvent) {
+    const isOnButton = event.target instanceof Element && event.target.closest('button') !== null
     const { document, selection, tool, typing } = store.getState()
     const [hitId] =
-      tool === 'select' && !typing ? geometry.idsAt(event.clientX, event.clientY) : []
+      tool === 'select' && !typing && !isOnButton ? geometry.idsAt(event.clientX, event.clientY) : []
     const isDirect = event.ctrlKey || event.metaKey
     const node =
       hitId === undefined

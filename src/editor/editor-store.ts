@@ -24,6 +24,8 @@ export type Review = ResolvedProposal & {
 
 export type ReviewView = 'before' | 'after'
 
+export type SidePanel = 'chat' | 'design'
+
 export type EditorState = {
   /** What is on screen, including an edit that is still being made. */
   document: DesignDocument
@@ -35,6 +37,10 @@ export type EditorState = {
   /** The text being typed in. A new one is only added to the design once it has some text. */
   typing: { id: string; isNew: boolean } | null
   review: Review | null
+  /** What the AI is working on right now, shown instead of the design until it is done. */
+  aiDraft: DesignDocument | null
+  /** What the right side shows. */
+  sidePanel: SidePanel
   canUndo: boolean
   canRedo: boolean
 }
@@ -56,8 +62,8 @@ type CommitOptions = {
 }
 
 /** Whether the canvas shows suggestions, which nobody can edit until they are accepted. */
-export function isLocked({ review }: EditorState): boolean {
-  return review?.view === 'after'
+export function isLocked({ review, aiDraft }: EditorState): boolean {
+  return aiDraft !== null || review?.view === 'after'
 }
 
 export type EditorStore = ReturnType<typeof createEditorStore>
@@ -74,6 +80,8 @@ export function createEditorStore(document: DesignDocument) {
     viewport: { x: 0, y: 0, scale: 1 },
     typing: null,
     review: null,
+    aiDraft: null,
+    sidePanel: 'chat',
     canUndo: false,
     canRedo: false,
   }
@@ -139,7 +147,7 @@ export function createEditorStore(document: DesignDocument) {
     },
 
     cancelPreview() {
-      const document = visible(state.saved, state.review)
+      const document = state.aiDraft ?? visible(state.saved, state.review)
       if (state.document !== document) set({ document })
     },
 
@@ -173,6 +181,8 @@ export function createEditorStore(document: DesignDocument) {
     },
 
     undo() {
+      // The AI's edits build on the design as it was when they started.
+      if (state.aiDraft) return
       const entry = past.pop()
       if (!entry) return
       future.push(entry)
@@ -183,6 +193,7 @@ export function createEditorStore(document: DesignDocument) {
     },
 
     redo() {
+      if (state.aiDraft) return
       const entry = future.pop()
       if (!entry) return
       past.push(entry)
@@ -194,6 +205,10 @@ export function createEditorStore(document: DesignDocument) {
 
     select(selection: readonly string[]) {
       set({ selection })
+    },
+
+    setSidePanel(sidePanel: SidePanel) {
+      set({ sidePanel })
     },
 
     setTool(tool: Tool) {
@@ -208,6 +223,16 @@ export function createEditorStore(document: DesignDocument) {
     setTyping(typing: EditorState['typing']) {
       if (typing && isLocked(state)) return
       set({ typing })
+    },
+
+    /** Shows what the AI has so far. Nobody can edit the design in the meantime. */
+    showAiDraft(aiDraft: DesignDocument) {
+      set({ aiDraft, document: aiDraft, review: null, typing: null, tool: 'select' })
+    },
+
+    /** Goes back to the user's own design. */
+    hideAiDraft() {
+      if (state.aiDraft) set({ aiDraft: null, document: visible(state.saved, state.review) })
     },
 
     /** Starts a review. The design itself does not change. */

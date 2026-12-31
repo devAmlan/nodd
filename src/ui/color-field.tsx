@@ -23,7 +23,7 @@ export function ColorField({ label, value, onChange }: ColorFieldProps) {
 
   return (
     <div role="group" aria-label={label} className="flex min-w-0 flex-1 gap-1.5">
-      <div className="flex h-8 min-w-0 flex-[1.6] items-center gap-2 rounded-lg bg-chrome/70 px-1.5 text-sm has-focus:outline-2 has-focus:outline-nod-ink">
+      <div className="flex h-8 min-w-0 flex-[1.6] items-center gap-2 rounded-lg bg-chrome/70 px-1.5 text-ui has-focus:outline-2 has-focus:outline-nod-ink">
         <input
           type="color"
           aria-label={`${label}, picker`}

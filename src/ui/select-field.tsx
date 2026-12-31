@@ -17,7 +17,7 @@ export function SelectField<T extends string>(props: SelectFieldProps<T>) {
         const chosen = options.find((option) => option.value === event.currentTarget.value)
         if (chosen) onChange(chosen.value)
       }}
-      className="h-8 min-w-0 flex-1 cursor-pointer rounded-lg bg-chrome/70 px-1.5 text-sm"
+      className="h-8 min-w-0 flex-1 cursor-pointer rounded-lg bg-chrome/70 px-1.5 text-ui"
     >
       {value === null && (
         <option value="" disabled>

@@ -57,7 +57,7 @@ export function TextSection() {
           type="button"
           title="Or double-click the text"
           onClick={() => store.setTyping({ id: only.id, isNew: false })}
-          className="h-8 cursor-pointer rounded-lg text-sm font-medium ring ring-line ring-inset hover:bg-chrome"
+          className="h-8 cursor-pointer rounded-lg text-ui font-medium ring ring-line ring-inset hover:bg-chrome"
         >
           Edit text
         </button>
@@ -66,7 +66,7 @@ export function TextSection() {
         label="Font, by its Google Fonts name"
         value={sharedValue(styles, ({ fontFamily }) => fontFamily) ?? 'Mixed'}
         onChange={(fontFamily) => change('font', { fontFamily })}
-        className="h-8 rounded-lg bg-chrome/70 px-2 text-sm"
+        className="h-8 rounded-lg bg-chrome/70 px-2 text-ui"
       />
       <PanelRow>
         <SelectField

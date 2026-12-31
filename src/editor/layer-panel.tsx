@@ -3,6 +3,7 @@ import { useChildren } from '../canvas/design-source'
 import { childrenOf, frameOf, pathTo, type DesignDocument } from '../design/design-document'
 import type { DesignNode } from '../design/design-node'
 import { useEditor, useEditorState } from './editor-context'
+import { IconButton } from '../ui/icon-button'
 import { LayerRow, type DropZone } from './layer-row'
 
 type Drop = { id: string; zone: DropZone }
@@ -152,17 +153,23 @@ export function LayerPanel() {
   }
 
   return (
-    <div
-      ref={tree}
-      role="tree"
-      aria-label="Layers"
-      aria-multiselectable="true"
-      onDrop={handleDrop}
-      onDragEnd={handleDragEnd}
-      className="py-1"
-    >
-      <LayerChildren parentId={null} render={(node) => renderRow(node, 0)} />
-    </div>
+    <>
+      <div className="flex h-9 shrink-0 items-center justify-between pr-3 pl-5">
+        <h2 className="text-xs text-muted">Layers</h2>
+        <IconButton icon="collapse" label="Close all" onClick={() => setOpen(new Set())} />
+      </div>
+      <div
+        ref={tree}
+        role="tree"
+        aria-label="Layers"
+        aria-multiselectable="true"
+        onDrop={handleDrop}
+        onDragEnd={handleDragEnd}
+        className="min-h-0 flex-1 overflow-y-auto px-2 pb-3"
+      >
+        <LayerChildren parentId={null} render={(node) => renderRow(node, 0)} />
+      </div>
+    </>
   )
 }
 

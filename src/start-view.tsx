@@ -1,4 +1,4 @@
-import { Link } from '@tanstack/react-router'
+import { DesignList } from './design-list'
 import type { DesignSummary } from './storage/design-storage'
 import { FileButton } from './ui/file-button'
 import { Icon } from './ui/icon'
@@ -78,35 +78,11 @@ export function StartView(props: StartViewProps) {
             Blank design
           </button>
         </div>
-        {designs.length > 0 && (
-          <ul className="mt-3">
-            {designs.map(({ id, name, updatedAt }) => (
-              <li key={id}>
-                <Link
-                  to="/design/$designId"
-                  params={{ designId: id }}
-                  className="-mx-3 flex h-10 items-center justify-between gap-4 rounded-xl px-3 hover:bg-chrome"
-                >
-                  <span className="truncate" title={name}>
-                    {name}
-                  </span>
-                  <time
-                    dateTime={new Date(updatedAt).toISOString()}
-                    className="shrink-0 text-sm text-muted tabular-nums"
-                  >
-                    {DATE_FORMAT.format(updatedAt)}
-                  </time>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
+        {designs.length > 0 && <DesignList designs={designs} />}
       </div>
     </div>
   )
 }
-
-const DATE_FORMAT = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
 function MenuName({ children }: { children: string }) {
   return (

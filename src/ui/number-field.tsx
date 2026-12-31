@@ -47,7 +47,7 @@ export function NumberField(props: NumberFieldProps) {
   }
 
   return (
-    <label className="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-lg bg-chrome/70 px-2 text-sm has-disabled:opacity-50 has-focus:outline-2 has-focus:outline-nod-ink">
+    <label className="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-lg bg-chrome/70 px-2 text-ui has-disabled:opacity-50 has-focus:outline-2 has-focus:outline-nod-ink">
       <span aria-hidden="true" className="shrink-0 text-xs text-muted">
         {prefix}
       </span>

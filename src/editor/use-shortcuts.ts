@@ -29,6 +29,7 @@ export function useShortcuts() {
 
     function handleKeyDown(event: KeyboardEvent) {
       if (event.defaultPrevented || event.altKey || isTextField(event.target)) return
+      if (event.target instanceof Element && event.target.closest('dialog')) return
       const isCommand = event.ctrlKey || event.metaKey
       // Arrows and letters move between the choices of a radio or a select.
       if (!isCommand && isField(event.target)) return
@@ -79,7 +80,8 @@ export function useShortcuts() {
       switch (event.key) {
         case 'Delete':
         case 'Backspace':
-          return actions.remove
+          // With some words highlighted, such as in the chat, deleting a layer is not what is meant.
+          return getSelection()?.isCollapsed === false ? null : actions.remove
         case 'Escape':
           return handleEscape
         case 'Enter':
@@ -141,6 +143,7 @@ function isField(target: EventTarget | null): boolean {
 }
 
 function isTextField(target: EventTarget | null): boolean {
-  if (target instanceof HTMLInputElement) return target.type === 'text'
+  if (target instanceof HTMLTextAreaElement) return true
+  if (target instanceof HTMLInputElement) return ['text', 'password'].includes(target.type)
   return target instanceof HTMLElement && target.isContentEditable
 }
