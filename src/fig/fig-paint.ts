@@ -1,10 +1,9 @@
 import type { BlendMode, GradientPaint, ImagePlacement, Paint } from '../design/design-node'
+import type { Report } from './import-issue'
 import { isRecord } from './is-record'
 import { readMatrix, readNumber, readRecords, type RawRecord } from './raw-node'
 
 type Size = { width: number; height: number }
-type Report = (message: string) => void
-
 /** Converts the visible paints, bottom to top. */
 export function readPaints(value: unknown, size: Size, report: Report): Paint[] {
   return visiblePaints(value).flatMap((raw): Paint[] => {
@@ -31,14 +30,14 @@ function readPaint(raw: RawRecord, size: Size, report: Report): Paint | null {
       return readGradient('radial', raw, opacity)
     case 'GRADIENT_ANGULAR':
     case 'GRADIENT_DIAMOND': {
-      report('Angular or diamond gradient drawn as one solid colour.')
+      report('simplified', 'Angular or diamond gradient drawn as one solid colour.')
       const stop = readGradient('linear', raw, opacity).stops[0]
       return stop ? { type: 'solid', color: stop.color } : null
     }
     case 'IMAGE':
       return readImage(raw, size, opacity, report)
     default:
-      report(`Fill type ${String(raw.type).toLowerCase()} is not supported, so it was left out.`)
+      report('left-out', `Fill type ${String(raw.type).toLowerCase()} is not supported, so it was left out.`)
       return null
   }
 }
@@ -57,11 +56,11 @@ function readGradient(type: GradientPaint['type'], raw: RawRecord, opacity: numb
 function readImage(raw: RawRecord, size: Size, opacity: number, report: Report): Paint | null {
   const assetId = isRecord(raw.image) ? readImageId(raw.image.hash) : null
   if (!assetId) {
-    report('Image could not be found in the file.')
+    report('left-out', 'Image could not be found in the file.')
     return null
   }
-  if (isRecord(raw.paintFilter)) report('Image adjustments, such as exposure, were left out.')
-  if (readNumber(raw.rotation, 0) !== 0) report('Image rotation inside its layer was left out.')
+  if (isRecord(raw.paintFilter)) report('left-out', 'Image adjustments, such as exposure, were left out.')
+  if (readNumber(raw.rotation, 0) !== 0) report('left-out', 'Image rotation inside its layer was left out.')
   return { type: 'image', assetId, opacity, placement: readPlacement(raw, size, report) }
 }
 
@@ -74,14 +73,14 @@ function readPlacement(raw: RawRecord, size: Size, report: Report): ImagePlaceme
       const width = readNumber(raw.originalImageWidth, 0) * scale
       const height = readNumber(raw.originalImageHeight, 0) * scale
       if (width > 0 && height > 0) return { mode: 'tile', width, height }
-      report('Tiled image has no size, so it fills its layer instead.')
+      report('simplified', 'Tiled image has no size, so it fills its layer instead.')
       return { mode: 'cover' }
     }
     case 'STRETCH': {
       // The matrix maps the layer's box to the part of the image that shows.
       const m = readMatrix(raw.transform)
       if (Math.abs(m.b) > 1e-4 || Math.abs(m.c) > 1e-4 || m.a <= 0 || m.d <= 0) {
-        report('Rotated or flipped image crop was reset to fill its layer.')
+        report('simplified', 'Rotated or flipped image crop was reset to fill its layer.')
         return { mode: 'cover' }
       }
       const width = size.width / m.a
@@ -131,6 +130,6 @@ const BLEND_MODES: Record<string, BlendMode> = {
 export function readBlendMode(value: unknown, report: Report): BlendMode | undefined {
   if (typeof value !== 'string' || value === 'NORMAL' || value === 'PASS_THROUGH') return undefined
   const mode = BLEND_MODES[value]
-  if (!mode) report(`Blend mode ${value.toLowerCase().replaceAll('_', ' ')} was reset to normal.`)
+  if (!mode) report('simplified', `Blend mode ${value.toLowerCase().replaceAll('_', ' ')} was reset to normal.`)
   return mode
 }

@@ -56,14 +56,20 @@ function convert(frameId: string): FigResponse {
   if (!openFile) throw new FigError('Open a .fig file first.')
   const { nodes, issues } = convertFrame(frameId, openFile.contents.blobs, openFile.index)
 
-  const wanted = new Set<string>()
+  /** The layers that use each image, by asset ID. */
+  const wanted = new Map<string, string[]>()
   for (const node of nodes) {
     if (!('fills' in node)) continue
-    for (const fill of node.fills) if (fill.type === 'image') wanted.add(fill.assetId)
+    for (const fill of node.fills) {
+      if (fill.type !== 'image') continue
+      wanted.set(fill.assetId, [...(wanted.get(fill.assetId) ?? []), node.name])
+    }
   }
-  const found = extractImages(openFile.bytes, wanted)
-  const missing = [...wanted].filter((id) => !found.has(id))
-  if (missing.length > 0) issues.push({ message: 'Images missing from the file.', layers: missing })
+  const found = extractImages(openFile.bytes, new Set(wanted.keys()))
+  const missing = [...wanted].flatMap(([id, layers]) => (found.has(id) ? [] : layers))
+  if (missing.length > 0) {
+    issues.push({ kind: 'left-out', message: 'Images missing from the file.', layers: missing })
+  }
 
   const images = new Map([...found].map(([id, data]) => [id, new Blob([data.slice()])]))
   return { type: 'converted', frame: { nodes, issues, images } }

@@ -20,14 +20,13 @@ const ZOOM_OPTIONS: { value: Zoom; label: string }[] = [
 type FramePreviewProps = {
   frame: ImportedFrame
   missingFonts: string[]
-  isOpening: boolean
-  error: string | null
+  isConverting: boolean
   /** Left out while several frames are being picked, which has its own button. */
   onEdit: (() => void) | null
 }
 
 export function FramePreview(props: FramePreviewProps) {
-  const { frame, missingFonts, isOpening, error, onEdit } = props
+  const { frame, missingFonts, isConverting, onEdit } = props
   const [zoom, setZoom] = useState<Zoom>('fit')
   const [isReportOpen, setIsReportOpen] = useState(false)
   const imageUrls = useImageUrls(frame.images)
@@ -70,14 +69,9 @@ export function FramePreview(props: FramePreviewProps) {
         )}
         <Segmented label="Zoom" options={ZOOM_OPTIONS} value={zoom} onChange={setZoom} />
         {onEdit && (
-          <Button onClick={onEdit} disabled={isOpening}>
+          <Button onClick={onEdit} disabled={isConverting}>
             Edit this frame
           </Button>
-        )}
-        {error && (
-          <p role="alert" className="basis-full py-1 text-sm text-alert-ink">
-            {error}
-          </p>
         )}
       </div>
 

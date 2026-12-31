@@ -1,9 +1,8 @@
 import type { TextNode, TextRun, TextStyle } from '../design/design-node'
 import { readColor, visiblePaints } from './fig-paint'
+import type { Report } from './import-issue'
 import { isRecord } from './is-record'
 import { readNumber, readRecords, type RawRecord } from './raw-node'
-
-type Report = (message: string) => void
 
 const WEIGHTS: [RegExp, number][] = [
   [/thin|hairline/i, 100],
@@ -20,8 +19,8 @@ export function readText(
   node: RawRecord,
   report: Report,
 ): Pick<TextNode, 'runs' | 'paragraphSpacing' | 'align' | 'verticalAlign' | 'wrap'> {
-  if (visiblePaints(node.strokePaints).length > 0) report('Text outline was left out.')
-  if (readNumber(node.paragraphIndent, 0)) report('Paragraph indent was left out.')
+  if (visiblePaints(node.strokePaints).length > 0) report('left-out', 'Text outline was left out.')
+  if (readNumber(node.paragraphIndent, 0)) report('left-out', 'Paragraph indent was left out.')
   return {
     runs: readRuns(node, report),
     paragraphSpacing: readNumber(node.paragraphSpacing, 0),
@@ -41,7 +40,7 @@ function readRuns(node: RawRecord, report: Report): TextRun[] {
     readRecords(data.styleOverrideTable).map((style) => [style.styleID, style]),
   )
   if (readRecords(data.lines).some((line) => line.lineType && line.lineType !== 'PLAIN')) {
-    report('List bullets or numbers were left out.')
+    report('left-out', 'List bullets or numbers were left out.')
   }
 
   const runs: TextRun[] = []
@@ -107,7 +106,7 @@ function readTextColor(value: unknown, report: Report): string {
   const paints = visiblePaints(value)
   const solid = paints.findLast((paint) => paint.type === 'SOLID')
   if (paints.length > 1 || (paints.length === 1 && !solid)) {
-    report('Text with a gradient, image or several fills was drawn in one colour.')
+    report('simplified', 'Text with a gradient, image or several fills was drawn in one colour.')
   }
   if (solid) return readColor(solid.color, readNumber(solid.opacity, 1))
   const stop = readRecords(paints[0]?.stops)[0]

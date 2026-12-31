@@ -1,7 +1,7 @@
-import type { ImportIssue } from '../fig/convert-frame'
+import type { ImportIssue } from '../fig/import-issue'
 import { Icon } from '../ui/icon'
 
-type ImportReportProps = { issues: ImportIssue[]; onClose: () => void }
+type ImportReportProps = { issues: Omit<ImportIssue, 'kind'>[]; onClose: () => void }
 
 export function ImportReport({ issues, onClose }: ImportReportProps) {
   return (

@@ -1,7 +1,10 @@
 import { FigError } from './fig-error'
+import type { IssueKind } from './import-issue'
 import { isRecord } from './is-record'
 import { readId, readNumber, readRecords, type NodeIndex, type RawRecord } from './raw-node'
 import { applyShared, readModes, type Modes } from './shared-values'
+
+type Problem = { kind: IssueKind; message: string }
 
 /** A layer with its contents in place, including what an instance takes from its component. */
 export type Layer = {
@@ -10,7 +13,7 @@ export type Layer = {
   /** Back to front. */
   children: Layer[]
   /** What could not be worked out while building this layer. */
-  problems: string[]
+  problems: Problem[]
 }
 
 /** Changes to one layer inside an instance. The path goes through any instances in between. */
@@ -74,11 +77,11 @@ export function buildLayerTree(root: RawRecord, index: NodeIndex): Layer | null 
     const componentId = readId(instance.overriddenSymbolID) ?? readId(link.symbolID)
     const component = componentId ? byId.get(componentId) : undefined
     if (!componentId || !component) {
-      const problems = ['The main component is not in the file, so the instance is empty.']
+      const problems: Problem[] = [{ kind: 'left-out', message: 'The main component is not in the file, so the instance is empty.' }]
       return { id, raw: instance, children: [], problems }
     }
     if (outer.components.includes(componentId)) {
-      const problems = ['Component contains itself, so the inner copy is empty.']
+      const problems: Problem[] = [{ kind: 'left-out', message: 'Component contains itself, so the inner copy is empty.' }]
       return { id, raw: instance, children: [], problems }
     }
 
@@ -145,16 +148,16 @@ function dropOldComponentValues(
   )
 }
 
-function findProblems(instance: RawRecord, component: RawRecord, scope: Scope): string[] {
-  const problems: string[] = []
+function findProblems(instance: RawRecord, component: RawRecord, scope: Scope): Problem[] {
+  const problems: Problem[] = []
   const link = isRecord(instance.symbolData) ? instance.symbolData : {}
   if (readNumber(link.uniformScaleFactor, 1) !== 1) {
-    problems.push('Scaled instance may show text, borders and corners at their original size.')
+    problems.push({ kind: 'simplified', message: 'Scaled instance may show text, borders and corners at their original size.' })
   }
   // Figma stores where everything ended up after a resize, and that arrives as changes.
   const hasNewLayout = scope.changes.some(({ fields }) => fields.size || fields.transform)
   if (!hasSameSize(instance.size, component.size) && !hasNewLayout) {
-    problems.push('Resized instance kept its contents at their original size and position.')
+    problems.push({ kind: 'simplified', message: 'Resized instance kept its contents at their original size and position.' })
   }
   return problems
 }

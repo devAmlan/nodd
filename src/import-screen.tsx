@@ -8,7 +8,8 @@ import type { ImportedFrame } from './fig/fig-worker'
 import type { FigPage } from './fig/list-pages'
 import { FrameList } from './frame-list'
 import { createFrameLoader, type FrameLoader, type LoadedFrame } from './frame-loader'
-import { joinPages, type PickedFrame } from './join-pages'
+import { ImportReview, type Review } from './import-review'
+import { joinPages } from './join-pages'
 import { StartView } from './start-view'
 import { createDesign, type DesignSummary } from './storage/design-storage'
 import { Button } from './ui/button'
@@ -26,6 +27,8 @@ type ImportState =
       selection: Selection | null
       /** The frames to open together. */
       pickedIds: ReadonlySet<string>
+      /** Set once frames are converted, until they are opened. */
+      review: Review | null
     }
   | { status: 'failed'; message: string }
 
@@ -36,6 +39,7 @@ const NOT_SAVED =
 
 export function ImportScreen({ designs }: { designs: DesignSummary[] }) {
   const navigate = useNavigate()
+  const [isConverting, setIsConverting] = useState(false)
   const [isOpening, setIsOpening] = useState(false)
   const [openingError, setOpeningError] = useState<string | null>(null)
   const [state, setState] = useState<ImportState>({ status: 'idle' })
@@ -56,39 +60,31 @@ export function ImportScreen({ designs }: { designs: DesignSummary[] }) {
     }
   }
 
-  async function openPicked() {
+  /** Converts the frames, then shows what changed on the way before they are opened. */
+  async function reviewFrames(frameIds: ReadonlySet<string>) {
     if (state.status !== 'ready') return
-    const { file, pages, loader, pickedIds } = state
-    const reader = currentReader.current
-    const pickedPages = pages.map(({ frames }) => frames.filter(({ id }) => pickedIds.has(id)))
-    const picked = pickedPages.flat()
-    setIsOpening(true)
+    const { file, pages, loader } = state
+    const pickedPages = pages.map(({ frames }) => frames.filter(({ id }) => frameIds.has(id)))
+    setIsConverting(true)
     setOpeningError(null)
     const results = await Promise.all(
-      picked.map(async (listed) => ({ listed, result: await loader.load(listed.id) })),
+      pickedPages.map((page) =>
+        Promise.all(page.map(async (listed) => ({ listed, result: await loader.load(listed.id) }))),
+      ),
     )
-    // Another file was chosen in the meantime.
-    if (currentReader.current !== reader) return
+    const [only, ...others] = pickedPages.flat()
+    const name = only && others.length === 0 ? only.name : file.name.replace(/\.fig$/i, '')
+    setState((current) => {
+      // Ignores the result if another file was chosen in the meantime.
+      if (current.status !== 'ready' || current.loader !== loader) return current
+      return { ...current, review: { name, pages: results } }
+    })
+    setIsConverting(false)
+  }
 
-    const converted = new Map<string, PickedFrame>()
-    const problems: string[] = []
-    for (const { listed, result } of results) {
-      const { id, name } = listed
-      if (result.status === 'failed') problems.push(`${name}: ${result.message}`)
-      else if (result.frame.nodes.length === 0) problems.push(`${name}: This frame is hidden in Figma.`)
-      else converted.set(id, { listed, frame: result.frame })
-    }
-    // Opening the rest without saying so would lose a frame silently.
-    if (problems.length > 0) {
-      setOpeningError(`Untick these to open the rest. ${problems.join(' ')}`)
-      setIsOpening(false)
-      return
-    }
-    const [only] = picked
-    await openInEditor(
-      picked.length === 1 && only ? only.name : file.name.replace(/\.fig$/i, ''),
-      joinPages(pickedPages.map((page) => page.flatMap(({ id }) => converted.get(id) ?? []))),
-    )
+  function closeReview() {
+    setOpeningError(null)
+    setState((current) => (current.status === 'ready' ? { ...current, review: null } : current))
   }
 
   function handlePickFrames(frameIds: string[], isPicked: boolean) {
@@ -105,6 +101,7 @@ export function ImportScreen({ designs }: { designs: DesignSummary[] }) {
   }
 
   async function handlePick(file: File) {
+    setIsConverting(false)
     setIsOpening(false)
     setOpeningError(null)
     // A newer pick replaces the last file, even one that is still being read.
@@ -123,7 +120,15 @@ export function ImportScreen({ designs }: { designs: DesignSummary[] }) {
     if (response.type === 'opened') {
       const { pages } = response
       const loader = createFrameLoader(reader)
-      setState({ status: 'ready', file, pages, loader, selection: null, pickedIds: new Set() })
+      setState({
+        status: 'ready',
+        file,
+        pages,
+        loader,
+        selection: null,
+        pickedIds: new Set(),
+        review: null,
+      })
       const firstFrame = pages.flatMap((page) => page.frames)[0]
       if (firstFrame) await showFrame(loader, firstFrame.id)
     } else if (response.type === 'failed') {
@@ -166,6 +171,7 @@ export function ImportScreen({ designs }: { designs: DesignSummary[] }) {
     if (file) void handlePick(file)
   }
 
+  const review = state.status === 'ready' ? state.review : null
   return (
     <div
       className="flex h-dvh flex-col"
@@ -191,7 +197,7 @@ export function ImportScreen({ designs }: { designs: DesignSummary[] }) {
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col gap-2 px-2.5 pb-2.5 md:flex-row">
-        {state.status === 'ready' && (
+        {state.status === 'ready' && !review && (
           <nav
             aria-label="Pages and frames"
             className="flex max-h-72 shrink-0 flex-col md:max-h-none md:w-72"
@@ -208,22 +214,17 @@ export function ImportScreen({ designs }: { designs: DesignSummary[] }) {
             </div>
             {state.pickedIds.size > 0 && (
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-3 pt-2.5 pb-1">
-                {openingError && (
-                  <p role="alert" className="max-h-32 basis-full overflow-y-auto text-sm wrap-anywhere text-alert-ink">
-                    {openingError}
-                  </p>
-                )}
                 <button
                   type="button"
-                  disabled={isOpening}
+                  disabled={isConverting}
                   onClick={() => handlePickFrames([...state.pickedIds], false)}
                   className="h-9 cursor-pointer rounded-full px-3 text-sm font-medium text-muted hover:bg-chrome-deep hover:text-ink disabled:cursor-default disabled:opacity-50"
                 >
                   Clear
                 </button>
-                <Button onClick={() => void openPicked()} disabled={isOpening}>
-                  {isOpening
-                    ? 'Opening…'
+                <Button onClick={() => void reviewFrames(state.pickedIds)} disabled={isConverting}>
+                  {isConverting
+                    ? 'Converting…'
                     : state.pickedIds.size === 1
                       ? 'Edit 1 frame'
                       : `Edit ${state.pickedIds.size} frames`}
@@ -235,15 +236,22 @@ export function ImportScreen({ designs }: { designs: DesignSummary[] }) {
         <main
           className={`min-h-0 min-w-0 flex-1 rounded-sheet bg-sheet transition-shadow duration-150 ease-out ${state.status === 'ready' ? '' : 'overflow-y-auto'} ${isDragging && state.status === 'ready' ? 'ring-2 ring-nod' : ''}`}
         >
-          {state.status === 'ready' ? (
+          {review ? (
+            <ImportReview
+              review={review}
+              isOpening={isOpening}
+              error={openingError}
+              onBack={closeReview}
+              onOpen={(frames) => void openInEditor(review.name, joinPages(frames))}
+            />
+          ) : state.status === 'ready' ? (
             <SelectionView
               selection={state.selection}
-              isOpening={isOpening}
-              error={state.pickedIds.size > 0 ? null : openingError}
+              isConverting={isConverting}
               onEdit={
                 state.pickedIds.size > 0
                   ? null
-                  : (frame) => void openInEditor(frame.nodes[0]?.name ?? 'Untitled', frame)
+                  : (frameId) => void reviewFrames(new Set([frameId]))
               }
             />
           ) : (
@@ -265,21 +273,19 @@ export function ImportScreen({ designs }: { designs: DesignSummary[] }) {
 
 type SelectionViewProps = {
   selection: Selection | null
-  isOpening: boolean
-  error: string | null
-  onEdit: ((frame: ImportedFrame) => void) | null
+  isConverting: boolean
+  onEdit: ((frameId: string) => void) | null
 }
 
-function SelectionView({ selection, isOpening, error, onEdit }: SelectionViewProps) {
+function SelectionView({ selection, isConverting, onEdit }: SelectionViewProps) {
   if (selection?.status === 'converted') {
     return (
       <FramePreview
         key={selection.frameId}
         frame={selection.frame}
         missingFonts={selection.missingFonts}
-        isOpening={isOpening}
-        error={error}
-        onEdit={onEdit && (() => onEdit(selection.frame))}
+        isConverting={isConverting}
+        onEdit={onEdit && (() => onEdit(selection.frameId))}
       />
     )
   }

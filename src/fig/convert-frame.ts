@@ -15,6 +15,7 @@ import { readBlendMode, readColor, readPaints, visiblePaints } from './fig-paint
 import { decodePath, pathBounds, toPathData, transformPath, type PathStep } from './fig-path'
 import { readLayout, readLimits, readMargin, readSizing } from './fig-layout'
 import { readText } from './fig-text'
+import type { ImportIssue, IssueKind, Report } from './import-issue'
 import { isRecord } from './is-record'
 import { buildLayerTree, type Layer } from './layer-tree'
 import {
@@ -26,9 +27,6 @@ import {
   type NodeIndex,
   type RawRecord,
 } from './raw-node'
-
-/** Something that could not be brought over exactly, and the layers it affects. */
-export type ImportIssue = { message: string; layers: string[] }
 
 export type ConvertedFrame = { nodes: DesignNode[]; issues: ImportIssue[] }
 
@@ -45,7 +43,7 @@ export function convertFrame(
   index: NodeIndex,
 ): ConvertedFrame {
   const nodes: DesignNode[] = []
-  const issues = new Map<string, string[]>()
+  const issues = new Map<string, ImportIssue>()
 
   const rawRoot = index.byId.get(frameId)
   const root = rawRoot && buildLayerTree(rawRoot, index)
@@ -58,13 +56,13 @@ export function convertFrame(
   }
   return {
     nodes,
-    issues: [...issues].map(([message, layers]) => ({ message, layers })),
+    issues: [...issues.values()],
   }
 
-  function report(raw: RawRecord, message: string) {
-    const layers = issues.get(message)
-    if (layers) layers.push(readName(raw))
-    else issues.set(message, [readName(raw)])
+  function report(raw: RawRecord, kind: IssueKind, message: string) {
+    const issue = issues.get(message)
+    if (issue) issue.layers.push(readName(raw))
+    else issues.set(message, { kind, message, layers: [readName(raw)] })
   }
 
   function convert(
@@ -75,11 +73,11 @@ export function convertFrame(
   ) {
     const { id, raw } = layer
     if (raw.visible === false) {
-      report(raw, 'Hidden layers were left out.')
+      report(raw, 'left-out', 'Hidden layers were left out.')
       return
     }
 
-    for (const problem of layer.problems) report(raw, problem)
+    for (const { kind, message } of layer.problems) report(raw, kind, message)
     const flowParent =
       parent?.layout && raw.stackPositioning !== 'ABSOLUTE'
         ? { ...parent, layout: parent.layout }
@@ -121,7 +119,7 @@ export function convertFrame(
         return
       }
       case 'TEXT':
-        nodes.push({ ...base, type: 'text', ...readText(raw, (message) => report(raw, message)) })
+        nodes.push({ ...base, type: 'text', ...readText(raw, (kind, message) => report(raw, kind, message)) })
         return
       case 'RECTANGLE':
       case 'ROUNDED_RECTANGLE':
@@ -144,7 +142,7 @@ export function convertFrame(
         nodes.push(readVector(raw, base))
         return
       default:
-        report(raw, `Layer type ${String(raw.type).toLowerCase()} is not supported.`)
+        report(raw, 'left-out', `Layer type ${String(raw.type).toLowerCase()} is not supported.`)
     }
   }
 
@@ -167,10 +165,10 @@ export function convertFrame(
 
   function readFrameLayout(layer: Layer): Layout | null {
     const { raw, children } = layer
-    if (raw.stackMode === 'GRID') report(raw, 'Grid layout was kept as fixed positions.')
+    if (raw.stackMode === 'GRID') report(raw, 'simplified', 'Grid layout was kept as fixed positions.')
     const layout = readLayout(layer)
     if (layout && children.some(isMask)) {
-      report(raw, 'Auto layout with a mask inside was kept as fixed positions.')
+      report(raw, 'simplified', 'Auto layout with a mask inside was kept as fixed positions.')
       return null
     }
     return layout
@@ -185,7 +183,7 @@ export function convertFrame(
       name: `${base.name} (mask)`,
       clip: true,
     }
-    if (raw.maskType === 'LUMINANCE') report(raw, 'Luminance mask was used as a plain outline.')
+    if (raw.maskType === 'LUMINANCE') report(raw, 'simplified', 'Luminance mask was used as a plain outline.')
 
     const isBox = raw.type === 'RECTANGLE' || raw.type === 'ROUNDED_RECTANGLE'
     if (isBox && !base.transform) return { ...wrapper, radius: readRadius(raw) }
@@ -193,7 +191,7 @@ export function convertFrame(
     const outlines = flatten(layer, IDENTITY)
     const bounds = pathBounds(outlines.map(({ path }) => path))
     if (!bounds) {
-      report(raw, 'Mask could not be read, so nothing is cut out.')
+      report(raw, 'left-out', 'Mask could not be read, so nothing is cut out.')
       return null
     }
     const toWrapper = { ...IDENTITY, e: -bounds.x, f: -bounds.y }
@@ -210,14 +208,14 @@ export function convertFrame(
   /** Every painted outline in a layer and its children, in the space of the layer's parent. */
   function flatten({ raw, children }: Layer, toParent: Matrix): RawOutline[] {
     if (raw.visible === false) return []
-    if (raw.type === 'TEXT') report(raw, 'Text used as a mask was left out.')
+    if (raw.type === 'TEXT') report(raw, 'left-out', 'Text used as a mask was left out.')
     const matrix = multiply(toParent, readMatrix(raw.transform))
     const fills = visiblePaints(raw.fillPaints).length > 0
     // An inside stroke on a filled shape covers nothing new.
     const strokes =
       visiblePaints(raw.strokePaints).length > 0 && !(fills && raw.strokeAlign === 'INSIDE')
     if (strokes && readStrokeClip(raw)) {
-      report(raw, 'Inside or outside stroke in a mask was drawn at double width.')
+      report(raw, 'simplified', 'Inside or outside stroke in a mask was drawn at double width.')
     }
     const own = [
       ...(fills ? readOutlines(raw, 'fillGeometry') : []),
@@ -226,7 +224,7 @@ export function convertFrame(
     if (raw.type === 'BOOLEAN_OPERATION') return own
 
     const innerMask = children.findIndex(isMask)
-    if (innerMask >= 0) report(raw, 'A mask inside a mask was simplified to its outline.')
+    if (innerMask >= 0) report(raw, 'simplified', 'A mask inside a mask was simplified to its outline.')
     const shown = innerMask >= 0 ? children.slice(0, innerMask + 1) : children
     return [...own, ...shown.flatMap((child) => flatten(child, matrix))]
   }
@@ -240,7 +238,7 @@ export function convertFrame(
     const { a, b, c, d, e, f } = readMatrix(raw.transform)
     const size = isRecord(raw.size) ? raw.size : {}
     const isTransformed = [a - 1, b, c, d - 1].some((value) => Math.abs(value) > 1e-5)
-    const blendMode = readBlendMode(raw.blendMode, (message) => report(raw, message))
+    const blendMode = readBlendMode(raw.blendMode, (kind, message) => report(raw, kind, message))
     const limits = readLimits(raw)
     return {
       id,
@@ -286,7 +284,7 @@ export function convertFrame(
           blurs.backgroundBlur = radius / 2
           break
         default:
-          report(raw, `Effect ${String(effect.type).toLowerCase()} is not supported.`)
+          report(raw, 'left-out', `Effect ${String(effect.type).toLowerCase()} is not supported.`)
       }
     }
     return { shadows, ...blurs }
@@ -295,7 +293,7 @@ export function convertFrame(
   function readBox(raw: RawRecord, size: { width: number; height: number }) {
     const border = readBorder(raw)
     return {
-      fills: readPaints(raw.fillPaints, size, (message) => report(raw, message)),
+      fills: readPaints(raw.fillPaints, size, (kind, message) => report(raw, kind, message)),
       radius: readRadius(raw),
       ...(border && { border }),
     }
@@ -307,14 +305,14 @@ export function convertFrame(
     const stroke = strokes.findLast((paint) => paint.type === 'SOLID')
     if (strokes.length === 0 || width === 0) return null
     if (!stroke) {
-      report(raw, 'Gradient or image border on a frame was left out.')
+      report(raw, 'left-out', 'Gradient or image border on a frame was left out.')
       return null
     }
-    if (strokes.length > 1) report(raw, 'Only the top border colour was kept.')
+    if (strokes.length > 1) report(raw, 'simplified', 'Only the top border colour was kept.')
     if (raw.borderStrokeWeightsIndependent === true) {
-      report(raw, 'Border sides with different widths were drawn the same.')
+      report(raw, 'simplified', 'Border sides with different widths were drawn the same.')
     }
-    if (hasDashes(raw)) report(raw, 'Dashed border was drawn solid.')
+    if (hasDashes(raw)) report(raw, 'simplified', 'Dashed border was drawn solid.')
     const align =
       raw.strokeAlign === 'INSIDE' ? 'inside' : raw.strokeAlign === 'OUTSIDE' ? 'outside' : 'center'
     return { color: readColor(stroke.color, readNumber(stroke.opacity, 1)), width, align }
@@ -322,7 +320,7 @@ export function convertFrame(
 
   /** Shapes keep Figma's exact outlines, including strokes, which arrive as filled outlines. */
   function readVector(raw: RawRecord, base: Placed): VectorNode {
-    const reportFor = (message: string) => report(raw, message)
+    const reportFor: Report = (kind, message) => report(raw, kind, message)
     const data = isRecord(raw.vectorData) ? raw.vectorData : {}
     const overrides = new Map(
       readRecords(data.styleOverrideTable).map((style) => [style.styleID, style]),
@@ -340,11 +338,11 @@ export function convertFrame(
     const hasOutline =
       (fills && readRecords(raw.fillGeometry).length > 0) ||
       (strokes && readRecords(raw.strokeGeometry).length > 0)
-    if ((fills || strokes) && !hasOutline) report(raw, 'Shape has no outline, so it was left out.')
+    if ((fills || strokes) && !hasOutline) report(raw, 'left-out', 'Shape has no outline, so it was left out.')
     const strokeClip = strokes ? readStrokeClip(raw) : null
-    if (base.backgroundBlur) report(raw, 'Background blur behind a vector was left out.')
+    if (base.backgroundBlur) report(raw, 'left-out', 'Background blur behind a vector was left out.')
     if (base.shadows.some((shadow) => shadow.kind === 'inner')) {
-      report(raw, 'Inner shadow on a vector was left out.')
+      report(raw, 'left-out', 'Inner shadow on a vector was left out.')
     }
     return {
       ...base,
@@ -371,9 +369,9 @@ export function convertFrame(
     return { d: `M-1e5-1e5H1e5V1e5H-1e5Z${d}`, fillRule: 'evenodd' }
   }
 
-  function withoutImages(paints: Paint[], reportFor: (message: string) => void): Paint[] {
+  function withoutImages(paints: Paint[], reportFor: Report): Paint[] {
     const kept = paints.filter((paint) => paint.type !== 'image')
-    if (kept.length < paints.length) reportFor('Image fill inside a vector shape was left out.')
+    if (kept.length < paints.length) reportFor('left-out', 'Image fill inside a vector shape was left out.')
     return kept
   }
 
@@ -382,7 +380,7 @@ export function convertFrame(
       const blob = blobs[readNumber(entry.commandsBlob, -1)]
       const path = blob?.bytes instanceof Uint8Array ? decodePath(blob.bytes) : null
       if (!path) {
-        report(raw, 'Part of the shape could not be read.')
+        report(raw, 'left-out', 'Part of the shape could not be read.')
         return []
       }
       return [
@@ -422,7 +420,6 @@ function emptyFrame(
   }
 }
 
-/** The upright box around a rotated or flipped one. */
 function isMask({ raw }: Layer): boolean {
   return raw.mask === true && raw.visible !== false
 }
