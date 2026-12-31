@@ -1,0 +1,13 @@
+node_modules
+dist
+*.tsbuildinfo
+*.local
+.dev.vars
+.DS_Store
+
+# Design files may be private. Force-add only ones that are safe to publish.
+*.fig
+
+# Reference images that show other people's work or details
+docs/hero.webp
+docs/Portfolio.png

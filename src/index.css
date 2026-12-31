@@ -1,0 +1,111 @@
+@import 'tailwindcss';
+
+@font-face {
+  font-family: 'Figtree';
+  src: url('./fonts/figtree.woff2') format('woff2');
+  font-weight: 300 900;
+  font-display: swap;
+}
+
+@theme {
+  --font-sans: 'Figtree', ui-sans-serif, system-ui, sans-serif;
+  --color-chrome: #eceeec;
+  --color-chrome-deep: #dde1dd;
+  --color-sheet: #ffffff;
+  --color-canvas: #f7f8f7;
+  --color-line: #dfe3df;
+  --color-ink: #18201b;
+  --color-muted: #59625c;
+  --color-nod: #00b865;
+  --color-nod-soft: #dff6e9;
+  --color-nod-ink: #04623a;
+  --color-alert-soft: #fdecea;
+  --color-alert-ink: #9b1c12;
+
+  --radius-sheet: 1.75rem;
+
+  --shadow-pill: 0 1px 2px rgb(24 32 27 / 0.12);
+  --shadow-design: 0 1px 3px rgb(24 32 27 / 0.12), 0 12px 32px -12px rgb(24 32 27 / 0.2);
+  --shadow-halo: 0 0 0 1px rgb(0 184 101 / 0.28), 0 0 44px 2px rgb(0 184 101 / 0.2);
+  --shadow-halo-strong: 0 0 0 2px rgb(0 184 101 / 0.9), 0 0 64px 8px rgb(0 184 101 / 0.36);
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+}
+
+@layer base {
+  :root {
+    color-scheme: light;
+  }
+
+  body {
+    background: var(--color-chrome);
+    color: var(--color-ink);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-nod-ink);
+    outline-offset: 2px;
+  }
+}
+
+/* A slim thumb with no track or arrows. Firefox cannot be styled this far, so it gets its own. */
+@layer base {
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    border-radius: 3px;
+    background: rgb(24 32 27 / 0.22);
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgb(24 32 27 / 0.45);
+  }
+
+  /* Keeps the thumb clear of the sheet's rounded corners. */
+  ::-webkit-scrollbar-track {
+    margin-block: 6px 22px;
+  }
+
+  @supports not selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: rgb(24 32 27 / 0.3) transparent;
+    }
+  }
+}
+
+/* The pivot is at the feet, so the whole letter dips forward and comes back. */
+@utility nodding {
+  transform-box: fill-box;
+  transform-origin: 70% 100%;
+  animation: nod 900ms var(--ease-in-out) 300ms 1 both;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@utility nodding-on {
+  animation-delay: 0ms;
+  animation-iteration-count: infinite;
+}
+
+@keyframes nod {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  30% {
+    transform: rotate(13deg);
+  }
+  55% {
+    transform: rotate(-2deg);
+  }
+  78% {
+    transform: rotate(8deg);
+  }
+}
