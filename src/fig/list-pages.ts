@@ -1,5 +1,7 @@
+import type { Matrix } from '../design/design-node'
+import { IDENTITY, multiply, turnedBox, type Box } from '../design/matrix'
 import { isRecord } from './is-record'
-import { byPosition, readId, readName, type RawRecord } from './raw-node'
+import { byPosition, readId, readMatrix, readName, type RawRecord } from './raw-node'
 
 export type FigFrame = {
   id: string
@@ -7,6 +9,10 @@ export type FigFrame = {
   kind: 'frame' | 'component' | 'instance'
   width: number
   height: number
+  /** Where its top left corner is on the page. */
+  corner: { x: number; y: number }
+  /** The space it takes up on the page, which differs if the frame is turned. */
+  bounds: Box
 }
 
 export type FigPage = {
@@ -33,7 +39,7 @@ function collectFrames(pageId: string, childrenOf: Map<string, RawRecord[]>) {
   let looseLayers = 0
   const visited = new Set<string>()
 
-  const visit = (parentId: string) => {
+  const visit = (parentId: string, toPage: Matrix) => {
     // A damaged file could nest a section inside itself.
     if (visited.has(parentId)) return
     visited.add(parentId)
@@ -41,23 +47,27 @@ function collectFrames(pageId: string, childrenOf: Map<string, RawRecord[]>) {
     // Figma lists the frontmost layer first.
     for (const node of (childrenOf.get(parentId) ?? []).toReversed()) {
       const id = readId(node.guid)
-      const frame = id ? readFrame(id, node) : null
+      const frame = id ? readFrame(id, node, toPage) : null
       if (frame) frames.push(frame)
-      else if (id && node.type === 'SECTION') visit(id)
+      else if (id && node.type === 'SECTION') visit(id, multiply(toPage, readMatrix(node.transform)))
       else looseLayers += 1
     }
   }
 
-  visit(pageId)
+  visit(pageId, IDENTITY)
   return { frames, looseLayers }
 }
 
-function readFrame(id: string, node: RawRecord): FigFrame | null {
+function readFrame(id: string, node: RawRecord, toPage: Matrix): FigFrame | null {
   const kind = readKind(node)
   const size = node.size
   if (!kind || !isRecord(size)) return null
   if (typeof size.x !== 'number' || typeof size.y !== 'number') return null
-  return { id, name: readName(node), kind, width: size.x, height: size.y }
+  const { x: width, y: height } = size
+  const transform = multiply(toPage, readMatrix(node.transform))
+  const corner = { x: transform.e, y: transform.f }
+  const bounds = turnedBox({ ...corner, width, height, transform })
+  return { id, name: readName(node), kind, width, height, corner, bounds }
 }
 
 function readKind(node: RawRecord): FigFrame['kind'] | null {

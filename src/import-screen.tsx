@@ -8,7 +8,7 @@ import type { ImportedFrame } from './fig/fig-worker'
 import type { FigPage } from './fig/list-pages'
 import { FrameList } from './frame-list'
 import { createFrameLoader, type FrameLoader, type LoadedFrame } from './frame-loader'
-import { joinFrames } from './join-frames'
+import { joinPages, type PickedFrame } from './join-pages'
 import { StartView } from './start-view'
 import { createDesign, type DesignSummary } from './storage/design-storage'
 import { Button } from './ui/button'
@@ -43,12 +43,11 @@ export function ImportScreen({ designs }: { designs: DesignSummary[] }) {
   const currentReader = useRef<FigReader | null>(null)
 
   /** Saves a design first and then edits it, so that nothing is lost if the page closes. */
-  async function openInEditor(name: string, frames: readonly ImportedFrame[]) {
+  async function openInEditor(name: string, design?: Pick<ImportedFrame, 'nodes' | 'images'>) {
     setIsOpening(true)
     setOpeningError(null)
     try {
-      const { nodes, images } = joinFrames(frames)
-      const designId = await createDesign(name, nodes, images)
+      const designId = await createDesign(name, design?.nodes ?? [], design?.images)
       currentReader.current?.close()
       await navigate({ to: '/design/$designId', params: { designId } })
     } catch {
@@ -61,21 +60,24 @@ export function ImportScreen({ designs }: { designs: DesignSummary[] }) {
     if (state.status !== 'ready') return
     const { file, pages, loader, pickedIds } = state
     const reader = currentReader.current
-    const picked = pages.flatMap((page) => page.frames).filter(({ id }) => pickedIds.has(id))
+    const pickedPages = pages.map(({ frames }) => frames.filter(({ id }) => pickedIds.has(id)))
+    const picked = pickedPages.flat()
     setIsOpening(true)
     setOpeningError(null)
-    const results = await Promise.all(picked.map(({ id }) => loader.load(id)))
+    const results = await Promise.all(
+      picked.map(async (listed) => ({ listed, result: await loader.load(listed.id) })),
+    )
     // Another file was chosen in the meantime.
     if (currentReader.current !== reader) return
 
-    const frames: ImportedFrame[] = []
+    const converted = new Map<string, PickedFrame>()
     const problems: string[] = []
-    results.forEach((result, index) => {
-      const name = picked[index]?.name ?? 'Untitled'
+    for (const { listed, result } of results) {
+      const { id, name } = listed
       if (result.status === 'failed') problems.push(`${name}: ${result.message}`)
       else if (result.frame.nodes.length === 0) problems.push(`${name}: This frame is hidden in Figma.`)
-      else frames.push(result.frame)
-    })
+      else converted.set(id, { listed, frame: result.frame })
+    }
     // Opening the rest without saying so would lose a frame silently.
     if (problems.length > 0) {
       setOpeningError(`Untick these to open the rest. ${problems.join(' ')}`)
@@ -85,7 +87,7 @@ export function ImportScreen({ designs }: { designs: DesignSummary[] }) {
     const [only] = picked
     await openInEditor(
       picked.length === 1 && only ? only.name : file.name.replace(/\.fig$/i, ''),
-      frames,
+      joinPages(pickedPages.map((page) => page.flatMap(({ id }) => converted.get(id) ?? []))),
     )
   }
 
@@ -241,7 +243,7 @@ export function ImportScreen({ designs }: { designs: DesignSummary[] }) {
               onEdit={
                 state.pickedIds.size > 0
                   ? null
-                  : (frame) => void openInEditor(frame.nodes[0]?.name ?? 'Untitled', [frame])
+                  : (frame) => void openInEditor(frame.nodes[0]?.name ?? 'Untitled', frame)
               }
             />
           ) : (
@@ -250,7 +252,7 @@ export function ImportScreen({ designs }: { designs: DesignSummary[] }) {
               error={state.status === 'failed' ? state.message : openingError}
               designs={designs}
               isOpening={isOpening}
-              onStartBlank={() => void openInEditor('Untitled', [])}
+              onStartBlank={() => void openInEditor('Untitled')}
               isDragging={isDragging}
               onPick={handlePick}
             />

@@ -1,4 +1,4 @@
-import type { Matrix } from './design-node'
+import type { LinearTransform, Matrix } from './design-node'
 
 export const IDENTITY: Matrix = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }
 
@@ -25,5 +25,28 @@ export function invert(m: Matrix): Matrix | null {
     d: m.a / determinant,
     e: (m.c * m.f - m.d * m.e) / determinant,
     f: (m.b * m.e - m.a * m.f) / determinant,
+  }
+}
+
+export type Box = { x: number; y: number; width: number; height: number }
+
+/** The upright box around a shape that is turned about its top left corner. */
+export function turnedBox({
+  x,
+  y,
+  width,
+  height,
+  transform,
+}: Box & { transform?: LinearTransform }): Box {
+  const { a, b, c, d } = transform ?? IDENTITY
+  const xs = [0, a * width, c * height, a * width + c * height]
+  const ys = [0, b * width, d * height, b * width + d * height]
+  const left = Math.min(...xs)
+  const top = Math.min(...ys)
+  return {
+    x: x + left,
+    y: y + top,
+    width: Math.max(...xs) - left,
+    height: Math.max(...ys) - top,
   }
 }

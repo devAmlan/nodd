@@ -9,7 +9,7 @@ import type {
   Shadow,
   VectorNode,
 } from '../design/design-node'
-import { IDENTITY, multiply } from '../design/matrix'
+import { IDENTITY, multiply, turnedBox } from '../design/matrix'
 import { FigError } from './fig-error'
 import { readBlendMode, readColor, readPaints, visiblePaints } from './fig-paint'
 import { decodePath, pathBounds, toPathData, transformPath, type PathStep } from './fig-path'
@@ -423,20 +423,6 @@ function emptyFrame(
 }
 
 /** The upright box around a rotated or flipped one. */
-function turnedBox({ x, y, width, height, transform }: Placed) {
-  const { a, b, c, d } = transform ?? IDENTITY
-  const xs = [0, a * width, c * height, a * width + c * height]
-  const ys = [0, b * width, d * height, b * width + d * height]
-  const left = Math.min(...xs)
-  const top = Math.min(...ys)
-  return {
-    x: x + left,
-    y: y + top,
-    width: Math.max(...xs) - left,
-    height: Math.max(...ys) - top,
-  }
-}
-
 function isMask({ raw }: Layer): boolean {
   return raw.mask === true && raw.visible !== false
 }
