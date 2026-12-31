@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { frameOf } from '../design/design-document'
 import { isTurned } from '../design/operations'
+import { layersOf } from '../design/proposal'
 import { useEditorState, useNodeRects } from './editor-context'
 import type { Viewport } from './editor-store'
 import { surround, type Rect } from './geometry'
@@ -21,6 +22,18 @@ export function SelectionOverlay({ guide, hoveredId }: SelectionOverlayProps) {
       [hoveredId, selection],
     ),
   )
+  const review = useEditorState('review')
+  const suggested = useNodeRects(
+    useMemo(
+      () =>
+        review
+          ? review.proposal.changes
+              .filter(({ id }) => review.statuses.get(id) === 'pending')
+              .flatMap(layersOf)
+          : [],
+      [review],
+    ),
+  )
   const box = surround(rects.map(({ rect }) => rect))
   const [only, ...others] = selection
   const canResize =
@@ -28,11 +41,21 @@ export function SelectionOverlay({ guide, hoveredId }: SelectionOverlayProps) {
     others.length === 0 &&
     !typing &&
     guide === null &&
+    review?.view !== 'after' &&
     !isTurned(document, only) &&
     !frameOf(document, only)?.mask
 
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden">
+      {suggested.map(({ id, rect }, index) => (
+        // Two changes can touch the same layer.
+        <Outline
+          key={`${id} ${index}`}
+          rect={rect}
+          viewport={viewport}
+          className="outline-2 outline-nod outline-dashed"
+        />
+      ))}
       {hovered.map(({ id, rect }) => (
         <Outline key={id} rect={rect} viewport={viewport} className="outline-2 outline-nod" />
       ))}

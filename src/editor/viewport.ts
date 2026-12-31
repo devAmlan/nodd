@@ -1,7 +1,7 @@
 import { childrenOf } from '../design/design-document'
 import type { Editor } from './editor-context'
 import type { Viewport } from './editor-store'
-import { surround } from './geometry'
+import { overlaps, surround } from './geometry'
 
 const MIN_SCALE = 0.02
 const MAX_SCALE = 32
@@ -23,6 +23,29 @@ export function zoomTo({ store, geometry }: Editor, scale: number) {
 
 export function zoomBy(editor: Editor, factor: number) {
   zoomTo(editor, editor.store.getState().viewport.scale * factor)
+}
+
+/** Moves the canvas to some layers, unless part of them is already in view. */
+export function reveal({ store, geometry }: Editor, ids: readonly string[]) {
+  const canvas = geometry.canvas.current
+  const box = surround(ids.flatMap((id) => geometry.worldRect(id) ?? []))
+  if (!canvas || !box) return
+  const { viewport } = store.getState()
+  const corner = geometry.toWorld(
+    canvas.getBoundingClientRect().left,
+    canvas.getBoundingClientRect().top,
+  )
+  const view = {
+    ...corner,
+    width: canvas.clientWidth / viewport.scale,
+    height: canvas.clientHeight / viewport.scale,
+  }
+  if (overlaps(view, box)) return
+  store.setViewport({
+    ...viewport,
+    x: canvas.clientWidth / 2 - (box.x + box.width / 2) * viewport.scale,
+    y: canvas.clientHeight / 2 - (box.y + box.height / 2) * viewport.scale,
+  })
 }
 
 /** Shows the whole design, without zooming in past its real size. */

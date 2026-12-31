@@ -12,6 +12,7 @@ import { createEditorStore } from './editor-store'
 import { createGeometry } from './geometry'
 import { LayerPanel } from './layer-panel'
 import { PropertiesPanel } from './properties-panel'
+import { ReviewPanel } from './review-panel'
 import { Toolbar } from './toolbar'
 import { useAutosave } from './use-autosave'
 import { useShortcuts } from './use-shortcuts'
@@ -50,6 +51,7 @@ export function EditorScreen({ design }: { design: StoredDesign }) {
 function EditorLayout({ editor, design }: { editor: Editor; design: StoredDesign }) {
   const [name, setName] = useState(design.name)
   const { status, retry } = useAutosave(design.id, name, editor.store)
+  const review = useEditorState('review')
   const isEmpty = useChildren(null).length === 0
   useShortcuts()
   useDesignFonts()
@@ -73,13 +75,14 @@ function EditorLayout({ editor, design }: { editor: Editor; design: StoredDesign
               Choose the frame tool below, then drag here to draw one.
             </p>
           )}
-          <Toolbar />
+          {review?.view !== 'after' && <Toolbar />}
         </main>
         <aside
-          aria-label="Properties"
+          aria-label={review ? 'Review and properties' : 'Properties'}
           className="w-64 shrink-0 overflow-y-auto rounded-sheet bg-sheet lg:w-72"
         >
-          <PropertiesPanel />
+          {review && <ReviewPanel review={review} />}
+          {review?.view !== 'after' && <PropertiesPanel />}
         </aside>
       </div>
     </>
@@ -89,7 +92,8 @@ function EditorLayout({ editor, design }: { editor: Editor; design: StoredDesign
 /** Fetches a font as soon as some text uses it. Fonts already asked for are not fetched again. */
 function useDesignFonts() {
   const saved = useEditorState('saved')
+  const draft = useEditorState('review')?.draft
   useEffect(() => {
-    void loadFonts([...saved.nodes.values()])
-  }, [saved])
+    void loadFonts([...saved.nodes.values(), ...(draft?.nodes.values() ?? [])])
+  }, [saved, draft])
 }

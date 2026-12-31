@@ -4,7 +4,7 @@ import type { DesignNode, FrameNode } from '../design/design-node'
 import { invert, multiply } from '../design/matrix'
 import { isTurned, update, type Operation } from '../design/operations'
 import { useEditor } from './editor-context'
-import type { Viewport } from './editor-store'
+import { isLocked, type Viewport } from './editor-store'
 import { overlaps, rectBetween, type Point, type Rect } from './geometry'
 import { createNode, nextName, type NewNodeType } from './new-nodes'
 import { isBackground, pickDeeper, pickNode, pickText } from './pick-node'
@@ -155,7 +155,7 @@ export function useCanvasGestures() {
     return {
       type: 'press',
       start,
-      onDrag: () => startMove(start),
+      onDrag: () => (isLocked(store.getState()) ? startMarquee(start, null, []) : startMove(start)),
       onClick: () => {
         if (isRemoving) store.select(selection.filter((id) => id !== picked.id))
         else if (!isAdding) store.select([picked.id])

@@ -39,7 +39,7 @@ export function update<T extends DesignNode>(node: T, patch: NodePatch<T>): Oper
   ]
 }
 
-function isSame(a: unknown, b: unknown): boolean {
+export function isSame(a: unknown, b: unknown): boolean {
   return a === b || JSON.stringify(a) === JSON.stringify(b)
 }
 

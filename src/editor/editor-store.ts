@@ -1,10 +1,28 @@
 import type { DesignDocument } from '../design/design-document'
 import { applyOperations, invertOperations, type Operation } from '../design/operations'
+import {
+  decide,
+  resolveProposal,
+  withDependents,
+  withNeeded,
+  type Change,
+  type Proposal,
+  type ResolvedProposal,
+} from '../design/proposal'
 
 export type Tool = 'select' | 'hand' | 'frame' | 'rect' | 'ellipse' | 'text'
 
 /** Where the design sits on screen: its origin in pixels from the canvas corner, and the zoom. */
 export type Viewport = { x: number; y: number; scale: number }
+
+/** Suggested changes that are waiting for the user, or have just been decided. */
+export type Review = ResolvedProposal & {
+  proposal: Proposal
+  /** Before shows the user's own design. After adds the suggestions, and can only be looked at. */
+  view: ReviewView
+}
+
+export type ReviewView = 'before' | 'after'
 
 export type EditorState = {
   /** What is on screen, including an edit that is still being made. */
@@ -16,6 +34,7 @@ export type EditorState = {
   viewport: Viewport
   /** The text being typed in. A new one is only added to the design once it has some text. */
   typing: { id: string; isNew: boolean } | null
+  review: Review | null
   canUndo: boolean
   canRedo: boolean
 }
@@ -26,12 +45,19 @@ type HistoryEntry = {
   selectionAfter: readonly string[]
   mergeKey: string | null
   time: number
+  /** The suggested changes that this step accepted. */
+  accepted: readonly string[]
 }
 
 type CommitOptions = {
   select?: readonly string[]
   /** Quick repeats with the same key, such as dragging through colours, undo as one step. */
   mergeKey?: string
+}
+
+/** Whether the canvas shows suggestions, which nobody can edit until they are accepted. */
+export function isLocked({ review }: EditorState): boolean {
+  return review?.view === 'after'
 }
 
 export type EditorStore = ReturnType<typeof createEditorStore>
@@ -47,6 +73,7 @@ export function createEditorStore(document: DesignDocument) {
     tool: 'select',
     viewport: { x: 0, y: 0, scale: 1 },
     typing: null,
+    review: null,
     canUndo: false,
     canRedo: false,
   }
@@ -62,6 +89,31 @@ export function createEditorStore(document: DesignDocument) {
     }
     state = next
     for (const listener of listeners) listener()
+  }
+
+  /** Changes the design, and works out again which suggestions still fit it. */
+  function setSaved(
+    saved: DesignDocument,
+    selection: readonly string[],
+    proposal = state.review?.proposal,
+  ) {
+    const review = proposal ? reviewOf(saved, proposal, state.review?.view ?? 'after') : null
+    set({ saved, review, document: visible(saved, review), selection })
+  }
+
+  function reviewOf(saved: DesignDocument, proposal: Proposal, view: ReviewView): Review {
+    const resolved = resolveProposal(saved, proposal)
+    // With nothing left to look at, the user goes back to a design they can edit.
+    const isPending = [...resolved.statuses.values()].includes('pending')
+    return { proposal, ...resolved, view: isPending ? view : 'before' }
+  }
+
+  function visible(saved: DesignDocument, review: Review | null): DesignDocument {
+    return review?.view === 'after' ? review.draft : saved
+  }
+
+  function pendingAmong(changes: readonly Change[]): Change[] {
+    return changes.filter(({ id }) => state.review?.statuses.get(id) === 'pending')
   }
 
   /** Makes the next edit a separate undo step, even if it has the same merge key. */
@@ -82,14 +134,17 @@ export function createEditorStore(document: DesignDocument) {
 
     /** Shows an edit without adding it to the design. Each preview replaces the last one. */
     preview(operations: Operation[]) {
+      if (isLocked(state)) return
       set({ document: applyOperations(state.saved, operations) })
     },
 
     cancelPreview() {
-      if (state.document !== state.saved) set({ document: state.saved })
+      const document = visible(state.saved, state.review)
+      if (state.document !== document) set({ document })
     },
 
     commit(operations: Operation[], { select, mergeKey }: CommitOptions = {}) {
+      if (isLocked(state)) return
       if (operations.length === 0) {
         set({ document: state.saved, selection: select ?? state.selection })
         return
@@ -109,11 +164,12 @@ export function createEditorStore(document: DesignDocument) {
           selectionAfter,
           mergeKey: mergeKey ?? null,
           time: now,
+          accepted: [],
         })
         if (past.length > MAX_HISTORY) past = past.slice(-MAX_HISTORY)
       }
       future = []
-      set({ document: saved, saved, selection: selectionAfter })
+      setSaved(saved, selectionAfter)
     },
 
     undo() {
@@ -122,7 +178,8 @@ export function createEditorStore(document: DesignDocument) {
       future.push(entry)
       stopMerging()
       const saved = applyOperations(state.saved, invertOperations(entry.operations))
-      set({ document: saved, saved, selection: entry.selectionBefore })
+      const proposal = state.review?.proposal
+      setSaved(saved, entry.selectionBefore, proposal && decide(proposal, entry.accepted, 'pending'))
     },
 
     redo() {
@@ -131,7 +188,8 @@ export function createEditorStore(document: DesignDocument) {
       past.push(entry)
       stopMerging()
       const saved = applyOperations(state.saved, entry.operations)
-      set({ document: saved, saved, selection: entry.selectionAfter })
+      const proposal = state.review?.proposal
+      setSaved(saved, entry.selectionAfter, proposal && decide(proposal, entry.accepted, 'accepted'))
     },
 
     select(selection: readonly string[]) {
@@ -139,6 +197,7 @@ export function createEditorStore(document: DesignDocument) {
     },
 
     setTool(tool: Tool) {
+      if (isLocked(state) && tool !== 'select' && tool !== 'hand') return
       set({ tool })
     },
 
@@ -147,7 +206,58 @@ export function createEditorStore(document: DesignDocument) {
     },
 
     setTyping(typing: EditorState['typing']) {
+      if (typing && isLocked(state)) return
       set({ typing })
+    },
+
+    /** Starts a review. The design itself does not change. */
+    propose(proposal: Proposal) {
+      // Switching the canvas under someone who is typing or dragging would lose what they are doing.
+      const isBusy = state.typing !== null || state.document !== visible(state.saved, state.review)
+      const review = reviewOf(state.saved, proposal, isBusy ? 'before' : 'after')
+      if (isBusy) set({ review })
+      else set({ review, document: visible(state.saved, review), tool: 'select' })
+    },
+
+    setReviewView(view: ReviewView) {
+      if (!state.review) return
+      const review = { ...state.review, view }
+      set({ review, document: visible(state.saved, review), tool: 'select' })
+    },
+
+    /** Accepts changes as one undo step, along with any others they build on. */
+    accept(ids: readonly string[]) {
+      const proposal = state.review?.proposal
+      if (!proposal) return
+      const changes = pendingAmong(withNeeded(proposal, ids))
+      if (changes.length === 0) return
+      const operations = changes.flatMap((change) => change.operations)
+      const saved = applyOperations(state.saved, operations)
+      const accepted = changes.map(({ id }) => id)
+      stopMerging()
+      past.push({
+        operations,
+        selectionBefore: state.selection,
+        selectionAfter: state.selection,
+        mergeKey: null,
+        time: Date.now(),
+        accepted,
+      })
+      if (past.length > MAX_HISTORY) past = past.slice(-MAX_HISTORY)
+      future = []
+      setSaved(saved, state.selection, decide(proposal, accepted, 'accepted'))
+    },
+
+    /** Rejects changes, along with any others that build on them. */
+    reject(ids: readonly string[]) {
+      const proposal = state.review?.proposal
+      if (!proposal) return
+      const rejected = pendingAmong(withDependents(proposal, ids)).map(({ id }) => id)
+      setSaved(state.saved, state.selection, decide(proposal, rejected, 'rejected'))
+    },
+
+    closeReview() {
+      set({ review: null, document: state.saved })
     },
   }
 }
