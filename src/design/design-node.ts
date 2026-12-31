@@ -11,11 +11,18 @@ type NodeBase = {
   parentId: string | null
   /** Sort key among siblings, compared by character code. Later nodes are drawn on top. */
   order: string
-  /** Position inside the parent. */
+  /** A flow node is placed by its parent's layout. An absolute one sits at x and y. */
+  position: 'flow' | 'absolute'
+  /** Position inside the parent. For a flow node, this is only where it last ended up. */
   x: number
   y: number
+  /** The size when fixed. Otherwise, only the size it last ended up with. */
   width: number
   height: number
+  sizing: { width: Sizing; height: Sizing }
+  /** Space kept clear on every side in a layout, for a border drawn outside the node. */
+  margin?: number
+  limits?: { minWidth?: number; minHeight?: number; maxWidth?: number; maxHeight?: number }
   /** Rotation, flip and skew around the top left corner. Left out when there is none. */
   transform?: LinearTransform
   opacity: number
@@ -23,6 +30,25 @@ type NodeBase = {
   shadows: Shadow[]
   layerBlur?: number
   backgroundBlur?: number
+}
+
+/** Hug shrinks to fit the contents. Fill takes the space the parent has left. */
+export type Sizing = 'fixed' | 'hug' | 'fill'
+
+/** Auto layout: places flow children in a row or column. */
+export type Layout = {
+  direction: 'row' | 'column'
+  /** Space between children. Negative makes them overlap. */
+  gap: number
+  /** Top, right, bottom, left. */
+  padding: [number, number, number, number]
+  /** Along the direction. */
+  justify: 'start' | 'center' | 'end' | 'space-between' | 'space-around' | 'space-evenly'
+  /** Across the direction. */
+  align: 'start' | 'center' | 'end' | 'baseline'
+  wrap?: { gap: number; spread: boolean }
+  /** Draws earlier children on top of later ones. */
+  firstOnTop: boolean
 }
 
 type BoxStyle = {
@@ -36,6 +62,7 @@ export type FrameNode = NodeBase &
   BoxStyle & {
     type: 'frame'
     clip: boolean
+    layout?: Layout
     /** Children only show where these outlines are painted. */
     mask?: Outline[]
   }
@@ -45,6 +72,8 @@ export type ShapeNode = NodeBase & BoxStyle & { type: 'rect' | 'ellipse' }
 export type TextNode = NodeBase & {
   type: 'text'
   runs: TextRun[]
+  /** Extra space between paragraphs, which are separated by line breaks. */
+  paragraphSpacing: number
   align: 'left' | 'center' | 'right' | 'justify'
   verticalAlign: 'top' | 'center' | 'bottom'
   /** False when the box grows with its text, so lines only break where the text does. */
@@ -54,6 +83,8 @@ export type TextNode = NodeBase & {
 export type VectorNode = NodeBase & {
   type: 'vector'
   paths: VectorPath[]
+  /** The size the paths were drawn at, once the node has been resized. They stretch to fit. */
+  drawnAt?: { width: number; height: number }
 }
 
 export type VectorPath = Outline & {

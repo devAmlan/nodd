@@ -1,3 +1,5 @@
+import { Link } from '@tanstack/react-router'
+import type { DesignSummary } from './storage/design-storage'
 import { FileButton } from './ui/file-button'
 import { Icon } from './ui/icon'
 import { NoddCharacter } from './ui/nodd-character'
@@ -7,10 +9,14 @@ type StartViewProps = {
   readingName: string | null
   error: string | null
   isDragging: boolean
+  designs: DesignSummary[]
+  isOpening: boolean
   onPick: (file: File) => void
+  onStartBlank: () => void
 }
 
-export function StartView({ readingName, error, isDragging, onPick }: StartViewProps) {
+export function StartView(props: StartViewProps) {
+  const { readingName, error, isDragging, designs, isOpening, onPick, onStartBlank } = props
   return (
     <div className="flex min-h-full flex-col items-center justify-center px-5 py-12">
       <NoddCharacter isBusy={readingName !== null} />
@@ -58,9 +64,49 @@ export function StartView({ readingName, error, isDragging, onPick }: StartViewP
           <MenuName>Save local copy</MenuName>
         </span>
       </p>
+
+      <div className="mt-8 w-full max-w-2xl border-t border-line px-5 pt-5 sm:px-6">
+        <div className="flex items-center justify-between gap-4">
+          <h2 className="font-medium">{designs.length > 0 ? 'Your designs' : 'No Figma file?'}</h2>
+          <button
+            type="button"
+            disabled={isOpening}
+            onClick={onStartBlank}
+            className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-2 rounded-full px-3 text-sm font-medium ring ring-line hover:bg-chrome disabled:cursor-default disabled:opacity-50"
+          >
+            <Icon name="plus" />
+            Blank design
+          </button>
+        </div>
+        {designs.length > 0 && (
+          <ul className="mt-3">
+            {designs.map(({ id, name, updatedAt }) => (
+              <li key={id}>
+                <Link
+                  to="/design/$designId"
+                  params={{ designId: id }}
+                  className="-mx-3 flex h-10 items-center justify-between gap-4 rounded-xl px-3 hover:bg-chrome"
+                >
+                  <span className="truncate" title={name}>
+                    {name}
+                  </span>
+                  <time
+                    dateTime={new Date(updatedAt).toISOString()}
+                    className="shrink-0 text-sm text-muted tabular-nums"
+                  >
+                    {DATE_FORMAT.format(updatedAt)}
+                  </time>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </div>
   )
 }
+
+const DATE_FORMAT = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
 function MenuName({ children }: { children: string }) {
   return (

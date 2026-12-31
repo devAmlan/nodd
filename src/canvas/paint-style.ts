@@ -4,7 +4,7 @@ import type { GradientPaint, ImagePlacement, Paint } from '../design/design-node
 type Size = { width: number; height: number }
 
 /** CSS for one paint, covering the whole box. */
-export function paintStyle(paint: Paint, size: Size, imageUrls: Map<string, string>): CSSProperties {
+export function paintStyle(paint: Paint, size: Size, imageUrls: ReadonlyMap<string, string>): CSSProperties {
   switch (paint.type) {
     case 'solid':
       return { backgroundColor: paint.color }

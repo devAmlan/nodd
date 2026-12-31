@@ -107,3 +107,24 @@
     transform: rotate(8deg);
   }
 }
+
+/* The browser's own colour button has a thick frame around the colour. */
+@utility color-swatch {
+  appearance: none;
+  padding: 0;
+  border: 1px solid var(--color-line);
+  border-radius: 6px;
+  overflow: hidden;
+
+  &::-webkit-color-swatch-wrapper {
+    padding: 0;
+  }
+
+  &::-webkit-color-swatch {
+    border: none;
+  }
+
+  &::-moz-color-swatch {
+    border: none;
+  }
+}

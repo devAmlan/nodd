@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { DesignNode } from '../design/design-node'
+import { createDocument } from '../design/design-document'
 import type { ImportedFrame } from '../fig/fig-worker'
+import { Button } from '../ui/button'
 import { Icon } from '../ui/icon'
 import { Segmented } from '../ui/segmented'
+import { createStaticSource, DesignSourceContext } from './design-source'
 import { ImportReport } from './import-report'
 import { NodeView } from './node-view'
+import { useImageUrls } from './use-image-urls'
 
 type Zoom = 'fit' | '50' | '100'
 
@@ -17,13 +20,21 @@ const ZOOM_OPTIONS: { value: Zoom; label: string }[] = [
 type FramePreviewProps = {
   frame: ImportedFrame
   missingFonts: string[]
+  isOpening: boolean
+  error: string | null
+  /** Left out while several frames are being picked, which has its own button. */
+  onEdit: (() => void) | null
 }
 
-export function FramePreview({ frame, missingFonts }: FramePreviewProps) {
+export function FramePreview(props: FramePreviewProps) {
+  const { frame, missingFonts, isOpening, error, onEdit } = props
   const [zoom, setZoom] = useState<Zoom>('fit')
   const [isReportOpen, setIsReportOpen] = useState(false)
   const imageUrls = useImageUrls(frame.images)
-  const childrenOf = useMemo(() => groupChildren(frame.nodes), [frame.nodes])
+  const source = useMemo(
+    () => createStaticSource(createDocument(frame.nodes), imageUrls),
+    [frame.nodes, imageUrls],
+  )
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
   const availableWidth = useContentWidth(scroller)
   const reportButton = useRef<HTMLButtonElement>(null)
@@ -58,6 +69,16 @@ export function FramePreview({ frame, missingFonts }: FramePreviewProps) {
           </button>
         )}
         <Segmented label="Zoom" options={ZOOM_OPTIONS} value={zoom} onChange={setZoom} />
+        {onEdit && (
+          <Button onClick={onEdit} disabled={isOpening}>
+            Edit this frame
+          </Button>
+        )}
+        {error && (
+          <p role="alert" className="basis-full py-1 text-sm text-alert-ink">
+            {error}
+          </p>
+        )}
       </div>
 
       <div className="relative min-h-0 flex-1">
@@ -73,7 +94,9 @@ export function FramePreview({ frame, missingFonts }: FramePreviewProps) {
               className="relative mx-auto shadow-design"
               style={{ width: root.width, height: root.height, zoom: scale }}
             >
-              <NodeView node={root} childrenOf={childrenOf} imageUrls={imageUrls} />
+              <DesignSourceContext value={source}>
+                <NodeView id={root.id} />
+              </DesignSourceContext>
             </div>
           )}
         </div>
@@ -103,30 +126,4 @@ function useContentWidth(element: HTMLElement | null): number {
     return () => observer.disconnect()
   }, [element])
   return width
-}
-
-function useImageUrls(images: Map<string, Blob>): Map<string, string> {
-  const [urls, setUrls] = useState(() => new Map<string, string>())
-  useEffect(() => {
-    const created = new Map([...images].map(([id, blob]) => [id, URL.createObjectURL(blob)]))
-    setUrls(created)
-    return () => {
-      for (const url of created.values()) URL.revokeObjectURL(url)
-    }
-  }, [images])
-  return urls
-}
-
-function groupChildren(nodes: DesignNode[]): Map<string, DesignNode[]> {
-  const childrenOf = new Map<string, DesignNode[]>()
-  for (const node of nodes) {
-    if (node.parentId === null) continue
-    const siblings = childrenOf.get(node.parentId)
-    if (siblings) siblings.push(node)
-    else childrenOf.set(node.parentId, [node])
-  }
-  for (const siblings of childrenOf.values()) {
-    siblings.sort((a, b) => (a.order < b.order ? -1 : a.order > b.order ? 1 : 0))
-  }
-  return childrenOf
 }

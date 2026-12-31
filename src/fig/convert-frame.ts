@@ -2,6 +2,7 @@ import type {
   Border,
   DesignNode,
   FrameNode,
+  Layout,
   Matrix,
   Outline,
   Paint,
@@ -12,6 +13,7 @@ import { IDENTITY, multiply } from '../design/matrix'
 import { FigError } from './fig-error'
 import { readBlendMode, readColor, readPaints, visiblePaints } from './fig-paint'
 import { decodePath, pathBounds, toPathData, transformPath, type PathStep } from './fig-path'
+import { readLayout, readLimits, readMargin, readSizing } from './fig-layout'
 import { readText } from './fig-text'
 import { isRecord } from './is-record'
 import { buildLayerTree, type Layer } from './layer-tree'
@@ -30,6 +32,10 @@ export type ImportIssue = { message: string; layers: string[] }
 
 export type ConvertedFrame = { nodes: DesignNode[]; issues: ImportIssue[] }
 
+type Parent = { raw: RawRecord; layout: Layout | null; sizing: DesignNode['sizing'] }
+
+type Placed = Omit<VectorNode, 'type' | 'paths'>
+
 type RawOutline = { path: PathStep[]; fillRule: Outline['fillRule']; styleId: number }
 
 /** Converts a frame and everything in it. Whatever cannot be matched exactly is reported. */
@@ -44,7 +50,7 @@ export function convertFrame(
   const rawRoot = index.byId.get(frameId)
   const root = rawRoot && buildLayerTree(rawRoot, index)
   if (!root) throw new FigError('That frame is no longer in the file.')
-  convert(root, null)
+  convert(root, null, null)
   const rootNode = nodes[0]
   if (rootNode) {
     rootNode.x = 0
@@ -61,7 +67,12 @@ export function convertFrame(
     else issues.set(message, [readName(raw)])
   }
 
-  function convert(layer: Layer, parentId: string | null, offset = { x: 0, y: 0 }) {
+  function convert(
+    layer: Layer,
+    parentId: string | null,
+    parent: Parent | null,
+    offset = { x: 0, y: 0 },
+  ) {
     const { id, raw } = layer
     if (raw.visible === false) {
       report(raw, 'Hidden layers were left out.')
@@ -69,22 +80,44 @@ export function convertFrame(
     }
 
     for (const problem of layer.problems) report(raw, problem)
-    const base = readBase(raw, id, parentId, offset)
+    const flowParent =
+      parent?.layout && raw.stackPositioning !== 'ABSOLUTE'
+        ? { ...parent, layout: parent.layout }
+        : null
+    const layout = readFrameLayout(layer)
+    const placed = readBase(raw, id, parentId, offset)
+    const isTurned = placed.transform !== undefined
+    // Figma makes no room for the border of a turned layer.
+    const margin = flowParent && !isTurned ? readMargin(raw, flowParent.raw) : 0
+    const base = {
+      ...placed,
+      position: flowParent ? ('flow' as const) : ('absolute' as const),
+      sizing: readSizing(layer, layout, flowParent),
+      ...(margin > 0 && { margin }),
+    }
+    if (flowParent && base.transform) {
+      // Figma makes room for the turned shape, but CSS would for the shape before it was turned.
+      const box = turnedBox(base)
+      nodes.push({ ...emptyFrame(base, `${id}:box`), ...box })
+      base.parentId = `${id}:box`
+      base.position = 'absolute'
+      base.sizing = { width: 'fixed', height: 'fixed' }
+      base.x -= box.x
+      base.y -= box.y
+    }
     switch (raw.type) {
       case 'FRAME':
       case 'SYMBOL':
       case 'INSTANCE': {
         const isGroup = raw.resizeToFit === true
-        if (raw.stackMode && raw.stackMode !== 'NONE') {
-          report(raw, 'Auto layout was kept as fixed positions.')
-        }
         nodes.push({
           ...base,
           ...readBox(raw, base),
           type: 'frame',
           clip: !isGroup && raw.frameMaskDisabled !== true,
+          ...(layout && { layout }),
         })
-        convertChildren(layer.children, id)
+        convertChildren(layer.children, id, { raw, layout, sizing: base.sizing })
         return
       }
       case 'TEXT':
@@ -116,7 +149,7 @@ export function convertFrame(
   }
 
   /** In Figma a mask hides itself and cuts out every sibling drawn after it, up to the next mask. */
-  function convertChildren(children: Layer[], parentId: string) {
+  function convertChildren(children: Layer[], parentId: string, parent: Parent) {
     let current: { parentId: string; offset: { x: number; y: number } } | null = null
     for (const child of children) {
       if (isMask(child)) {
@@ -127,9 +160,20 @@ export function convertFrame(
           offset: { x: -wrapper.x, y: -wrapper.y },
         }
       } else {
-        convert(child, current?.parentId ?? parentId, current?.offset)
+        convert(child, current?.parentId ?? parentId, parent, current?.offset)
       }
     }
+  }
+
+  function readFrameLayout(layer: Layer): Layout | null {
+    const { raw, children } = layer
+    if (raw.stackMode === 'GRID') report(raw, 'Grid layout was kept as fixed positions.')
+    const layout = readLayout(layer)
+    if (layout && children.some(isMask)) {
+      report(raw, 'Auto layout with a mask inside was kept as fixed positions.')
+      return null
+    }
+    return layout
   }
 
   /** Turns a mask into a frame that wraps the layers it cuts out. */
@@ -137,19 +181,8 @@ export function convertFrame(
     const { id, raw } = layer
     const base = readBase(raw, id, parentId, { x: 0, y: 0 })
     const wrapper: FrameNode = {
-      type: 'frame',
-      id: `${id}:mask`,
+      ...emptyFrame({ ...base, position: 'absolute' }, `${id}:mask`),
       name: `${base.name} (mask)`,
-      parentId,
-      order: base.order,
-      x: base.x,
-      y: base.y,
-      width: base.width,
-      height: base.height,
-      opacity: 1,
-      shadows: [],
-      fills: [],
-      radius: [0, 0, 0, 0],
       clip: true,
     }
     if (raw.maskType === 'LUMINANCE') report(raw, 'Luminance mask was used as a plain outline.')
@@ -208,6 +241,7 @@ export function convertFrame(
     const size = isRecord(raw.size) ? raw.size : {}
     const isTransformed = [a - 1, b, c, d - 1].some((value) => Math.abs(value) > 1e-5)
     const blendMode = readBlendMode(raw.blendMode, (message) => report(raw, message))
+    const limits = readLimits(raw)
     return {
       id,
       name: readName(raw),
@@ -217,6 +251,7 @@ export function convertFrame(
       y: f + offset.y,
       width: readNumber(size.x, 0),
       height: readNumber(size.y, 0),
+      ...(limits && { limits }),
       ...(isTransformed && { transform: { a, b, c, d } }),
       opacity: readNumber(raw.opacity, 1),
       ...(blendMode && { blendMode }),
@@ -286,7 +321,7 @@ export function convertFrame(
   }
 
   /** Shapes keep Figma's exact outlines, including strokes, which arrive as filled outlines. */
-  function readVector(raw: RawRecord, base: ReturnType<typeof readBase>): VectorNode {
+  function readVector(raw: RawRecord, base: Placed): VectorNode {
     const reportFor = (message: string) => report(raw, message)
     const data = isRecord(raw.vectorData) ? raw.vectorData : {}
     const overrides = new Map(
@@ -358,6 +393,47 @@ export function convertFrame(
         },
       ]
     })
+  }
+}
+
+/** A frame that only groups what is inside it. */
+function emptyFrame(
+  base: Pick<Placed, 'name' | 'parentId' | 'order' | 'position' | 'x' | 'y' | 'width' | 'height'>,
+  id: string,
+): FrameNode {
+  const { name, parentId, order, position, x, y, width, height } = base
+  return {
+    type: 'frame',
+    id,
+    name,
+    parentId,
+    order,
+    position,
+    x,
+    y,
+    width,
+    height,
+    sizing: { width: 'fixed', height: 'fixed' },
+    opacity: 1,
+    shadows: [],
+    fills: [],
+    radius: [0, 0, 0, 0],
+    clip: false,
+  }
+}
+
+/** The upright box around a rotated or flipped one. */
+function turnedBox({ x, y, width, height, transform }: Placed) {
+  const { a, b, c, d } = transform ?? IDENTITY
+  const xs = [0, a * width, c * height, a * width + c * height]
+  const ys = [0, b * width, d * height, b * width + d * height]
+  const left = Math.min(...xs)
+  const top = Math.min(...ys)
+  return {
+    x: x + left,
+    y: y + top,
+    width: Math.max(...xs) - left,
+    height: Math.max(...ys) - top,
   }
 }
 

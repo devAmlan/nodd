@@ -1,8 +1,12 @@
 import type { CSSProperties } from 'react'
-import type { Border, DesignNode, Outline, Shadow } from '../design/design-node'
+import type { Border, DesignNode, FrameNode, Layout, Outline, Shadow } from '../design/design-node'
 
 /** CSS for everything about a node except its fills and contents. */
-export function nodeStyle(node: DesignNode): CSSProperties {
+export function nodeStyle(
+  node: DesignNode,
+  parentLayout: Layout | null,
+  parentHugsWidth: boolean,
+): CSSProperties {
   const isBox = 'fills' in node
   // A box shadow follows the box. Anything else needs a filter that follows what is drawn.
   const hasBoxShadow = isBox && node.fills.length > 0
@@ -14,11 +18,8 @@ export function nodeStyle(node: DesignNode): CSSProperties {
   ]
   const t = node.transform
   const style: CSSProperties = {
-    position: 'absolute',
-    left: node.x,
-    top: node.y,
-    width: node.width,
-    height: node.height,
+    ...placementStyle(node, parentLayout, parentHugsWidth),
+    ...node.limits,
     transform: t && `matrix(${t.a}, ${t.b}, ${t.c}, ${t.d}, 0, 0)`,
     transformOrigin: t && '0 0',
     opacity: node.opacity === 1 ? undefined : node.opacity,
@@ -36,6 +37,91 @@ export function nodeStyle(node: DesignNode): CSSProperties {
     overflow: node.type === 'frame' && node.clip ? 'hidden' : undefined,
     ...(node.type === 'frame' && node.mask && maskStyle(node.mask, node)),
     ...(node.border && borderStyle(node.border)),
+    ...(node.type === 'frame' && node.layout && layoutStyle(node.layout, node)),
+  }
+}
+
+function placementStyle(
+  node: DesignNode,
+  parentLayout: Layout | null,
+  parentHugsWidth: boolean,
+): CSSProperties {
+  const { sizing } = node
+  const width = { fixed: node.width, hug: 'max-content', fill: 'auto' }[sizing.width]
+  const height = { fixed: node.height, hug: 'max-content', fill: 'auto' }[sizing.height]
+  if (node.position === 'absolute' || !parentLayout) {
+    return { position: 'absolute', left: node.x, top: node.y, width, height }
+  }
+  const isRow = parentLayout.direction === 'row'
+  const along = isRow ? sizing.width : sizing.height
+  const across = isRow ? sizing.height : sizing.width
+  // A stretched node that reaches its maximum would sit at the start, whatever the alignment.
+  const hasMaximum = (isRow ? node.limits?.maxHeight : node.limits?.maxWidth) !== undefined
+  const fillAcross = across === 'fill' && hasMaximum ? '100%' : null
+  return {
+    position: 'relative',
+    width: isRow ? width : (fillAcross ?? width),
+    height: isRow ? (fillAcross ?? height) : height,
+    // Equal shares of the space left, however much each one holds.
+    flex: along === 'fill' ? '1 1 0' : 'none',
+    // Without this, CSS would not let a filling node get narrower than its contents.
+    ...(along === 'fill' && (isRow ? { minWidth: 0 } : { minHeight: 0 })),
+    alignSelf: across === 'fill' && !hasMaximum ? 'stretch' : undefined,
+    // A parent hugs its other children, so one that fills it must not push it wider.
+    ...(sizing.width === 'fill' &&
+      parentHugsWidth && { width: 0, minWidth: isRow ? 0 : '100%' }),
+    // The overlap between siblings is a margin too, and is added to this one.
+    margin: node.margin,
+  }
+}
+
+const FLEX_ALIGN = {
+  start: 'flex-start',
+  center: 'center',
+  end: 'flex-end',
+  baseline: 'baseline',
+} as const
+
+function layoutStyle(layout: Layout, node: FrameNode): CSSProperties {
+  const { direction, gap, justify, align, wrap } = layout
+  const isRow = direction === 'row'
+  // CSS gaps cannot be negative. Overlapping children get a margin instead.
+  const between = Math.max(gap, 0)
+  return {
+    display: 'flex',
+    flexDirection: direction,
+    padding: fitPadding(layout.padding, node).map((side) => `${side}px`).join(' '),
+    columnGap: isRow ? between : wrap?.gap,
+    rowGap: isRow ? wrap?.gap : between,
+    justifyContent: justify === 'start' || justify === 'end' ? FLEX_ALIGN[justify] : justify,
+    alignItems: FLEX_ALIGN[align],
+    flexWrap: wrap ? 'wrap' : undefined,
+    alignContent: wrap ? (wrap.spread ? 'space-between' : 'flex-start') : undefined,
+  }
+}
+
+/** CSS cannot make a box smaller than its padding. Figma can, so the padding gives way. */
+function fitPadding([top, right, bottom, left]: Layout['padding'], node: FrameNode) {
+  const fit = (total: number, size: number, isFixed: boolean) =>
+    isFixed && total > size ? size / total : 1
+  const x = fit(left + right, node.width, node.sizing.width === 'fixed')
+  const y = fit(top + bottom, node.height, node.sizing.height === 'fixed')
+  return [top * y, right * x, bottom * y, left * x]
+}
+
+/** What a child needs because of its place among its siblings. */
+export function siblingStyle(
+  layout: Layout | null,
+  child: DesignNode,
+  index: number,
+  count: number,
+): CSSProperties {
+  if (!layout) return {}
+  const overlap = layout.gap < 0 && index > 0 ? layout.gap + (child.margin ?? 0) : undefined
+  return {
+    ...(overlap !== undefined &&
+      (layout.direction === 'row' ? { marginLeft: overlap } : { marginTop: overlap })),
+    zIndex: layout.firstOnTop ? count - index : undefined,
   }
 }
 

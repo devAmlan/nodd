@@ -19,13 +19,12 @@ const WEIGHTS: [RegExp, number][] = [
 export function readText(
   node: RawRecord,
   report: Report,
-): Pick<TextNode, 'runs' | 'align' | 'verticalAlign' | 'wrap'> {
+): Pick<TextNode, 'runs' | 'paragraphSpacing' | 'align' | 'verticalAlign' | 'wrap'> {
   if (visiblePaints(node.strokePaints).length > 0) report('Text outline was left out.')
-  if (readNumber(node.paragraphSpacing, 0) || readNumber(node.paragraphIndent, 0)) {
-    report('Paragraph spacing or indent was left out.')
-  }
+  if (readNumber(node.paragraphIndent, 0)) report('Paragraph indent was left out.')
   return {
     runs: readRuns(node, report),
+    paragraphSpacing: readNumber(node.paragraphSpacing, 0),
     align: readAlign(node.textAlignHorizontal),
     verticalAlign: readVerticalAlign(node.textAlignVertical),
     wrap: node.textAutoResize !== 'WIDTH_AND_HEIGHT',
@@ -92,8 +91,9 @@ function readLineHeight(value: unknown, fontSize: number, natural: number): numb
   const amount = isRecord(value) ? readNumber(value.value, 100) : 100
   const units = isRecord(value) ? value.units : 'PERCENT'
   if (units === 'PIXELS') return amount
-  if (units === 'RAW') return amount * fontSize
-  // A percentage is of the font's natural line height, not its size. Figma rounds the result.
+  // Figma rounds line heights that it works out itself.
+  if (units === 'RAW') return Math.round(amount * fontSize)
+  // A percentage is of the font's natural line height, not its size.
   return Math.round((amount / 100) * natural * fontSize)
 }
 

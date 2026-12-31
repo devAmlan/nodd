@@ -4,11 +4,14 @@ import { invert, multiply } from '../design/matrix'
 
 export function VectorView({ node }: { node: VectorNode }) {
   const id = useId()
+  const { width, height } = node.drawnAt ?? node
   return (
     // Browsers skip an SVG with no width or height, which would hide straight lines.
     <svg
       width={node.width || 1}
       height={node.height || 1}
+      viewBox={node.drawnAt && `0 0 ${width || 1} ${height || 1}`}
+      preserveAspectRatio="none"
       style={{ display: 'block', overflow: 'visible' }}
     >
       {node.paths.flatMap((path, pathIndex) =>
@@ -22,7 +25,7 @@ export function VectorView({ node }: { node: VectorNode }) {
                   <path d={path.clip.d} clipRule={path.clip.fillRule} />
                 </clipPath>
               )}
-              {fill.type !== 'solid' && <Gradient id={key} paint={fill} node={node} />}
+              {fill.type !== 'solid' && <Gradient id={key} paint={fill} size={{ width, height }} />}
               <path
                 d={path.d}
                 fillRule={path.fillRule}
@@ -37,12 +40,16 @@ export function VectorView({ node }: { node: VectorNode }) {
   )
 }
 
-type GradientProps = { id: string; paint: GradientPaint; node: VectorNode }
+type GradientProps = {
+  id: string
+  paint: GradientPaint
+  size: { width: number; height: number }
+}
 
-function Gradient({ id, paint, node }: GradientProps) {
+function Gradient({ id, paint, size }: GradientProps) {
   const fromGradient = invert(paint.toGradient)
   // A straight line has no height, which would flatten the gradient to nothing.
-  const toPixels = { a: node.width || 1, b: 0, c: 0, d: node.height || 1, e: 0, f: 0 }
+  const toPixels = { a: size.width || 1, b: 0, c: 0, d: size.height || 1, e: 0, f: 0 }
   const m = fromGradient && multiply(toPixels, fromGradient)
   const shared = {
     id,
