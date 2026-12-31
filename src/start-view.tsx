@@ -19,7 +19,7 @@ export function StartView({ readingName, error, isDragging, onPick }: StartViewP
       </h1>
 
       <div
-        className={`mt-9 w-full max-w-2xl rounded-sheet bg-canvas transition-shadow duration-200 ease-out ${isDragging ? 'shadow-halo-strong' : 'shadow-halo'}`}
+        className={`mt-9 w-full max-w-2xl rounded-sheet bg-canvas ring transition-shadow duration-150 ease-out ${isDragging ? 'ring-2 ring-nod' : 'ring-line'}`}
       >
         <div className="rounded-sheet bg-sheet p-5 shadow-[0_1px_0_var(--color-line)] sm:p-6">
           <p role="status" className="min-h-14 text-lg wrap-anywhere text-muted">

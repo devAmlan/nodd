@@ -131,7 +131,7 @@ export function App() {
           </nav>
         )}
         <main
-          className={`min-h-0 min-w-0 flex-1 rounded-sheet bg-sheet transition-shadow duration-200 ease-out ${state.status === 'ready' ? '' : 'overflow-y-auto'} ${isDragging && state.status === 'ready' ? 'shadow-halo-strong' : ''}`}
+          className={`min-h-0 min-w-0 flex-1 rounded-sheet bg-sheet transition-shadow duration-150 ease-out ${state.status === 'ready' ? '' : 'overflow-y-auto'} ${isDragging && state.status === 'ready' ? 'ring-2 ring-nod' : ''}`}
         >
           {state.status === 'ready' ? (
             <SelectionView selection={state.selection} />

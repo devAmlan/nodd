@@ -2,7 +2,7 @@ import { convertFrame, type ConvertedFrame } from './convert-frame'
 import { decodeFig, extractImages, type FigContents } from './decode-fig'
 import { FigError } from './fig-error'
 import { listPages, type FigPage } from './list-pages'
-import { groupByParent, type RawRecord } from './raw-node'
+import { indexNodes, type NodeIndex } from './raw-node'
 
 export type FigRequest = { type: 'open'; file: File } | { type: 'convert'; frameId: string }
 
@@ -19,7 +19,7 @@ export type FigResponse =
 type OpenFile = {
   bytes: Uint8Array
   contents: FigContents
-  childrenOf: Map<string, RawRecord[]>
+  index: NodeIndex
 }
 
 // Kept between requests, so choosing another frame does not read the file again.
@@ -45,16 +45,16 @@ async function respond(request: FigRequest): Promise<FigResponse> {
 async function open(file: File): Promise<FigResponse> {
   const bytes = new Uint8Array(await file.arrayBuffer())
   const contents = decodeFig(bytes)
-  const childrenOf = groupByParent(contents.nodes)
-  const pages = listPages(contents.nodes, childrenOf)
+  const index = indexNodes(contents.nodes)
+  const pages = listPages(contents.nodes, index.childrenOf)
   if (pages.length === 0) throw new FigError('This file has no pages.')
-  openFile = { bytes, contents, childrenOf }
+  openFile = { bytes, contents, index }
   return { type: 'opened', pages }
 }
 
 function convert(frameId: string): FigResponse {
   if (!openFile) throw new FigError('Open a .fig file first.')
-  const { nodes, issues } = convertFrame(frameId, openFile.contents, openFile.childrenOf)
+  const { nodes, issues } = convertFrame(frameId, openFile.contents.blobs, openFile.index)
 
   const wanted = new Set<string>()
   for (const node of nodes) {

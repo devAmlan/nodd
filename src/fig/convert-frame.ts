@@ -9,19 +9,19 @@ import type {
   VectorNode,
 } from '../design/design-node'
 import { IDENTITY, multiply } from '../design/matrix'
-import type { FigContents } from './decode-fig'
 import { FigError } from './fig-error'
 import { readBlendMode, readColor, readPaints, visiblePaints } from './fig-paint'
 import { decodePath, pathBounds, toPathData, transformPath, type PathStep } from './fig-path'
 import { readText } from './fig-text'
 import { isRecord } from './is-record'
+import { buildLayerTree, type Layer } from './layer-tree'
 import {
-  readId,
   readMatrix,
   readName,
   readNumber,
   readPosition,
   readRecords,
+  type NodeIndex,
   type RawRecord,
 } from './raw-node'
 
@@ -35,14 +35,14 @@ type RawOutline = { path: PathStep[]; fillRule: Outline['fillRule']; styleId: nu
 /** Converts a frame and everything in it. Whatever cannot be matched exactly is reported. */
 export function convertFrame(
   frameId: string,
-  { nodes: rawNodes, blobs }: FigContents,
-  childrenOf: Map<string, RawRecord[]>,
+  blobs: RawRecord[],
+  index: NodeIndex,
 ): ConvertedFrame {
   const nodes: DesignNode[] = []
   const issues = new Map<string, string[]>()
-  const visited = new Set<string>()
 
-  const root = rawNodes.find((node) => readId(node.guid) === frameId)
+  const rawRoot = index.byId.get(frameId)
+  const root = rawRoot && buildLayerTree(rawRoot, index)
   if (!root) throw new FigError('That frame is no longer in the file.')
   convert(root, null)
   const rootNode = nodes[0]
@@ -61,27 +61,20 @@ export function convertFrame(
     else issues.set(message, [readName(raw)])
   }
 
-  function childrenOfRaw(raw: RawRecord): RawRecord[] {
-    return childrenOf.get(readId(raw.guid) ?? '') ?? []
-  }
-
-  function convert(raw: RawRecord, parentId: string | null, offset = { x: 0, y: 0 }) {
-    const id = readId(raw.guid)
-    // A damaged file could nest a layer inside itself.
-    if (!id || visited.has(id)) return
-    visited.add(id)
+  function convert(layer: Layer, parentId: string | null, offset = { x: 0, y: 0 }) {
+    const { id, raw } = layer
     if (raw.visible === false) {
       report(raw, 'Hidden layers were left out.')
       return
     }
 
+    for (const problem of layer.problems) report(raw, problem)
     const base = readBase(raw, id, parentId, offset)
     switch (raw.type) {
       case 'FRAME':
       case 'SYMBOL':
       case 'INSTANCE': {
         const isGroup = raw.resizeToFit === true
-        if (raw.type === 'INSTANCE') report(raw, 'The contents of component instances are missing.')
         if (raw.stackMode && raw.stackMode !== 'NONE') {
           report(raw, 'Auto layout was kept as fixed positions.')
         }
@@ -91,7 +84,7 @@ export function convertFrame(
           type: 'frame',
           clip: !isGroup && raw.frameMaskDisabled !== true,
         })
-        convertChildren(childrenOfRaw(raw), id)
+        convertChildren(layer.children, id)
         return
       }
       case 'TEXT':
@@ -123,10 +116,10 @@ export function convertFrame(
   }
 
   /** In Figma a mask hides itself and cuts out every sibling drawn after it, up to the next mask. */
-  function convertChildren(children: RawRecord[], parentId: string) {
+  function convertChildren(children: Layer[], parentId: string) {
     let current: { parentId: string; offset: { x: number; y: number } } | null = null
     for (const child of children) {
-      if (child.mask === true && child.visible !== false) {
+      if (isMask(child)) {
         const wrapper = readMask(child, parentId)
         if (wrapper) nodes.push(wrapper)
         current = wrapper && {
@@ -140,9 +133,8 @@ export function convertFrame(
   }
 
   /** Turns a mask into a frame that wraps the layers it cuts out. */
-  function readMask(raw: RawRecord, parentId: string): FrameNode | null {
-    const id = readId(raw.guid)
-    if (!id) return null
+  function readMask(layer: Layer, parentId: string): FrameNode | null {
+    const { id, raw } = layer
     const base = readBase(raw, id, parentId, { x: 0, y: 0 })
     const wrapper: FrameNode = {
       type: 'frame',
@@ -165,7 +157,7 @@ export function convertFrame(
     const isBox = raw.type === 'RECTANGLE' || raw.type === 'ROUNDED_RECTANGLE'
     if (isBox && !base.transform) return { ...wrapper, radius: readRadius(raw) }
 
-    const outlines = flatten(raw, IDENTITY)
+    const outlines = flatten(layer, IDENTITY)
     const bounds = pathBounds(outlines.map(({ path }) => path))
     if (!bounds) {
       report(raw, 'Mask could not be read, so nothing is cut out.')
@@ -183,7 +175,7 @@ export function convertFrame(
   }
 
   /** Every painted outline in a layer and its children, in the space of the layer's parent. */
-  function flatten(raw: RawRecord, toParent: Matrix): RawOutline[] {
+  function flatten({ raw, children }: Layer, toParent: Matrix): RawOutline[] {
     if (raw.visible === false) return []
     if (raw.type === 'TEXT') report(raw, 'Text used as a mask was left out.')
     const matrix = multiply(toParent, readMatrix(raw.transform))
@@ -200,8 +192,7 @@ export function convertFrame(
     ].map((outline) => ({ ...outline, path: transformPath(outline.path, matrix) }))
     if (raw.type === 'BOOLEAN_OPERATION') return own
 
-    const children = childrenOfRaw(raw)
-    const innerMask = children.findIndex((child) => child.mask === true && child.visible !== false)
+    const innerMask = children.findIndex(isMask)
     if (innerMask >= 0) report(raw, 'A mask inside a mask was simplified to its outline.')
     const shown = innerMask >= 0 ? children.slice(0, innerMask + 1) : children
     return [...own, ...shown.flatMap((child) => flatten(child, matrix))]
@@ -368,6 +359,10 @@ export function convertFrame(
       ]
     })
   }
+}
+
+function isMask({ raw }: Layer): boolean {
+  return raw.mask === true && raw.visible !== false
 }
 
 /** Whether CSS can draw the shape as a plain box. If not, its exact outline is used instead. */

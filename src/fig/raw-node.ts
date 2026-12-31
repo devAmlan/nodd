@@ -48,10 +48,18 @@ export function byPosition(a: RawRecord, b: RawRecord): number {
   return left < right ? -1 : left > right ? 1 : 0
 }
 
-/** Children of every layer, back to front. */
-export function groupByParent(nodes: RawRecord[]): Map<string, RawRecord[]> {
+export type NodeIndex = {
+  byId: Map<string, RawRecord>
+  /** Children by parent ID, back to front. */
+  childrenOf: Map<string, RawRecord[]>
+}
+
+export function indexNodes(nodes: RawRecord[]): NodeIndex {
+  const byId = new Map<string, RawRecord>()
   const childrenOf = new Map<string, RawRecord[]>()
   for (const node of nodes) {
+    const id = readId(node.guid)
+    if (id) byId.set(id, node)
     const parentId = isRecord(node.parentIndex) ? readId(node.parentIndex.guid) : null
     if (!parentId) continue
     const siblings = childrenOf.get(parentId)
@@ -59,5 +67,5 @@ export function groupByParent(nodes: RawRecord[]): Map<string, RawRecord[]> {
     else childrenOf.set(parentId, [node])
   }
   for (const siblings of childrenOf.values()) siblings.sort(byPosition)
-  return childrenOf
+  return { byId, childrenOf }
 }

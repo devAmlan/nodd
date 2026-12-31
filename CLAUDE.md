@@ -35,6 +35,13 @@ Use pnpm, not npm or yarn.
 - Compute values during render when possible. Use effects only to sync with something outside React.
 - Use real buttons, labels and inputs, and keep everything usable by keyboard.
 
+## Interface style
+
+- Never use coloured shadows or glows: no tinted `box-shadow`, `drop-shadow`, halo or blurred colour behind an element. This holds even when a reference image has one.
+- Shadows are neutral, small and only for things that float above the page. Otherwise use a thin neutral border.
+- Show states such as focus or dragging with a solid outline, not a glow.
+- This covers Nodd's own interface. Imported designs keep whatever shadows they have.
+
 ## Design rules
 
 - The node tree is the source of truth. HTML is only how it is drawn.
